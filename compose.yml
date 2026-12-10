@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: avelis-db
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_USER: avelis
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: avelis_db
+
+    ports:
+      - "127.0.0.1:5432:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql
+
+volumes:
+  postgres_data:
