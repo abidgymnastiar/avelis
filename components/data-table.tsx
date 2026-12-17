@@ -28,6 +28,7 @@ type DataTableProps<Row> = {
   filters?: readonly TableFilter<Row>[];
   rowAction?: (row: Row) => ReactNode;
   headerAction?: ReactNode;
+  toolbarStart?: ReactNode;
   toolbarAction?: ReactNode;
   selectable?: boolean;
   pageSize?: number;
@@ -49,6 +50,7 @@ export function DataTable<Row>({
   filters = [],
   rowAction,
   headerAction,
+  toolbarStart,
   toolbarAction,
   selectable = false,
   pageSize,
@@ -101,8 +103,9 @@ export function DataTable<Row>({
           {headerAction}
         </div>
       )}
-      {(search || filters.length > 0 || toolbarAction) && (
+      {(search || filters.length > 0 || toolbarStart || toolbarAction) && (
         <div className={styles.toolbar}>
+          {toolbarStart && <div className={styles.toolbarStart}>{toolbarStart}</div>}
           {search && (
             <div className={styles.search}>
               <Search aria-hidden="true" />

@@ -6,7 +6,8 @@ import Link from "next/link";
 import { ChevronRight, CircleCheck, Download, Eye, FileSpreadsheet, FolderOpen, Upload, X } from "lucide-react";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import illustration from "@/public/attendance/face-id-upload.webp";
-import { acceptedFileTypes, downloadRecord, maxFileSize, previewFile, sampleImports, type ImportRecord } from "./import-files";
+import { ImportPreviewDialog } from "./import-preview-dialog";
+import { acceptedFileTypes, confirmPreview, downloadRecord, maxFileSize, previewFile, sampleImports, type ImportPreview, type ImportRecord } from "./import-files";
 import styles from "./attendance-import.module.css";
 
 const dateFormat = new Intl.DateTimeFormat("id-ID", {
@@ -29,7 +30,7 @@ const columns: DataTableColumn<ImportRecord>[] = [
   {
     id: "status",
     header: "Status",
-    cell: ({ file }) => <span className={styles.status}><CircleCheck aria-hidden="true" />{file ? "Terbaca" : "Berhasil"}</span>,
+    cell: () => <span className={styles.status}><CircleCheck aria-hidden="true" />Berhasil</span>,
   },
 ];
 
@@ -40,6 +41,7 @@ export function AttendanceImport() {
   const [notice, setNotice] = useState<Notice>();
   const [pending, setPending] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [draft, setDraft] = useState<ImportPreview>();
   const [details, setDetails] = useState<ImportRecord>();
   const fileInput = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -48,7 +50,7 @@ export function AttendanceImport() {
   const nextId = useRef(1);
 
   async function reviewFiles(files: FileList) {
-    if (processing.current || files.length === 0) return;
+    if (processing.current || draft || files.length === 0) return;
     setNotice(undefined);
 
     if (files.length > 1) {
@@ -75,21 +77,21 @@ export function AttendanceImport() {
         setNotice({ kind: "error", text: "File perlu berisi satu baris judul dan setidaknya satu baris data." });
         return;
       }
-      const record = {
-        ...preview,
-        id: `file-${nextId.current++}`,
-        name: file.name,
-        importedAt: new Date().toISOString(),
-        file,
-      };
-      setHistory((current) => [record, ...current]);
-      setNotice({ kind: "success", text: `${numberFormat.format(record.count)} baris dari ${file.name} berhasil dibaca.` });
+      setDraft(preview);
     } catch {
       setNotice({ kind: "error", text: "File gagal dibaca. Periksa format dan isi file, lalu coba lagi." });
     } finally {
       processing.current = false;
       setPending(false);
     }
+  }
+
+  function importReviewedFile() {
+    if (!draft || draft.validCount === 0) return;
+    const record = confirmPreview(draft, `file-${nextId.current++}`);
+    setHistory((current) => [record, ...current]);
+    setDraft(undefined);
+    setNotice({ kind: "success", text: `${numberFormat.format(record.count)} baris dari ${record.name} ditambahkan ke riwayat sesi.` });
   }
 
   function handleDragEnter(event: DragEvent<HTMLDivElement>) {
@@ -197,7 +199,7 @@ export function AttendanceImport() {
       <section className={styles.history} aria-labelledby="history-title">
         <div className={styles.historyHeading}>
           <h2 id="history-title">Riwayat Import</h2>
-          <p>Berisi data contoh dan file yang dibaca selama halaman ini terbuka.</p>
+          <p>Berisi data contoh dan hasil impor selama halaman ini terbuka.</p>
         </div>
         <DataTable
           label="Riwayat Import"
@@ -216,6 +218,8 @@ export function AttendanceImport() {
           )}
         />
       </section>
+
+      {draft && <ImportPreviewDialog preview={draft} onCancel={() => setDraft(undefined)} onImport={importReviewedFile} />}
 
       <dialog className={styles.dialog} ref={dialog} aria-labelledby="preview-title">
         <div className={styles.dialogHeading}>

@@ -57,6 +57,10 @@
   margin-inline-start: auto;
 }
 
+.toolbarStart {
+  margin-inline-end: auto;
+}
+
 .search, .filter {
   display: flex;
   min-width: 0;

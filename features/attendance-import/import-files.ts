@@ -1,14 +1,14 @@
 export const acceptedFileTypes = ".xls,.xlsx,.csv";
 export const maxFileSize = 10 * 1024 * 1024;
 
-type Preview = {
+type HistoryPreview = {
   sheet: string;
   headers: string[];
   rows: string[][];
   count: number;
 };
 
-export type ImportRecord = Preview & {
+export type ImportRecord = HistoryPreview & {
   id: string;
   name: string;
   importedAt: string;
@@ -39,38 +39,140 @@ export const sampleImports: ImportRecord[] = [
   count,
 }));
 
-export async function previewFile(file: File): Promise<Preview | null> {
+export type PreviewColumn = { index: number; label: string };
+
+export type PreviewRow = {
+  id: string;
+  number: number;
+  values: Record<number, string>;
+  issue?: string;
+};
+
+export type ImportPreview = {
+  file: File;
+  sheet: string;
+  columns: PreviewColumn[];
+  rows: PreviewRow[];
+  validCount: number;
+  duplicateCount: number;
+  uniqueEmployeeCount: number | null;
+  period?: { from: number; to: number };
+};
+
+function normalizeHeader(value: string) {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function readDay(value: string) {
+  const iso = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[\sT]|$)/.exec(value);
+  const local = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?:[\sT]|$)/.exec(value);
+  const parts = iso ? [iso[1], iso[2], iso[3]] : local && [local[3], local[2], local[1]];
+  if (!parts) return undefined;
+
+  const [year, month, day] = parts.map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return undefined;
+  return date.valueOf();
+}
+
+export async function previewFile(file: File): Promise<ImportPreview | null> {
   const [{ read, utils }, contents] = await Promise.all([import("xlsx"), file.arrayBuffer()]);
-  const workbook = read(contents, { type: "array", sheets: 0, raw: true, cellFormula: false, cellHTML: false });
+  const workbook = read(contents, { type: "array", sheets: 0, raw: true, cellDates: true, cellFormula: false, cellHTML: false });
   const name = workbook.SheetNames[0];
   const sheet = workbook.Sheets[name];
-  const rowNumbers = new Set<number>();
-  const columnNumbers = new Set<number>();
+  if (!sheet) return null;
 
-  if (sheet) {
-    for (const [address, cell] of Object.entries(sheet)) {
-      if (address.startsWith("!") || cell.v == null || String(cell.v).trim() === "") continue;
-      const { r, c } = utils.decode_cell(address);
-      rowNumbers.add(r);
-      columnNumbers.add(c);
-    }
+  const worksheetRows = new Map<number, Record<number, string>>();
+  const columnNumbers = new Set<number>();
+  for (const [address, cell] of Object.entries(sheet)) {
+    if (address.startsWith("!") || cell.v == null || String(cell.v).trim() === "") continue;
+    const { r, c } = utils.decode_cell(address);
+    const values = worksheetRows.get(r) ?? {};
+    values[c] = String(cell.w ?? cell.v).trim();
+    worksheetRows.set(r, values);
+    columnNumbers.add(c);
   }
 
-  if (rowNumbers.size < 2) return null;
+  if (worksheetRows.size < 2) return null;
 
-  const columns = [...columnNumbers].sort((a, b) => a - b).slice(0, 6);
-  const preview = [...rowNumbers].sort((a, b) => a - b).slice(0, 6).map((row) =>
-    columns.map((column) => {
-      const cell = sheet[utils.encode_cell({ r: row, c: column })];
-      return String(cell?.w ?? cell?.v ?? "");
-    }),
-  );
-  const [headerRow, ...rows] = preview;
+  const [[, header], ...data] = [...worksheetRows.entries()].sort(([a], [b]) => a - b);
+  const columns = [...columnNumbers].sort((a, b) => a - b).map((index) => ({
+    index,
+    label: header[index] || `Kolom ${utils.encode_col(index)}`,
+  }));
+  const columnIndex = (...aliases: string[]) => columns.find(({ label }) => aliases.includes(normalizeHeader(label)))?.index;
+  const employeeColumn = columnIndex("nip", "nik", "idkaryawan", "employeeid", "userid", "pin");
+  const scanColumn = columnIndex("tanggalscan", "waktuscan", "scandatetime", "timestamp", "datetime");
+  const dateColumn = columnIndex("tanggal", "tanggalabsen", "scandate", "date");
+  const timeColumn = columnIndex("jam", "scantime", "time");
+  const directionColumn = columnIndex("io", "inout", "arah", "keterangan");
+  const employeeIds = new Set<string>();
+  const seen = new Set<string>();
+  let validCount = 0;
+  let duplicateCount = 0;
+  let period: ImportPreview["period"];
+
+  const rows = data.map(([sheetRow, values], index): PreviewRow => {
+    const valueAt = (column: number | undefined) => column === undefined ? "" : values[column] ?? "";
+    const employeeId = valueAt(employeeColumn).toUpperCase();
+    const scan = valueAt(scanColumn);
+    const date = valueAt(dateColumn);
+    const time = valueAt(timeColumn);
+    if (employeeId) employeeIds.add(employeeId);
+
+    const scanDate = scan ? scanColumn : dateColumn;
+    const cell = scanDate === undefined ? undefined : sheet[utils.encode_cell({ r: sheetRow, c: scanDate })];
+    const day = cell?.v instanceof Date && !Number.isNaN(cell.v.valueOf())
+      ? Date.UTC(cell.v.getUTCFullYear(), cell.v.getUTCMonth(), cell.v.getUTCDate())
+      : readDay(scan || date);
+    if (day !== undefined) {
+      period = period ? { from: Math.min(period.from, day), to: Math.max(period.to, day) } : { from: day, to: day };
+    }
+
+    const datePart = scan || date;
+    const timestamp = datePart && time && !/\d:\d{2}/.test(datePart) ? `${datePart} ${time}` : scan;
+    const identity = employeeId && timestamp
+      ? JSON.stringify([employeeId, timestamp, valueAt(directionColumn).toLowerCase()])
+      : JSON.stringify(values);
+    let issue: string | undefined;
+    if (employeeColumn !== undefined && !employeeId) issue = "NIP atau NIK kosong";
+    else if (scanColumn !== undefined && !scan && !(date && time)) issue = "Waktu scan kosong";
+    else if (!scan && (dateColumn !== undefined && !date || timeColumn !== undefined && !time)) issue = "Tanggal atau jam kosong";
+    else if (seen.has(identity)) {
+      issue = "Data duplikat di file ini";
+      duplicateCount += 1;
+    } else {
+      seen.add(identity);
+      validCount += 1;
+    }
+
+    return { id: String(sheetRow), number: index + 1, values, issue };
+  });
+
   return {
+    file,
     sheet: name,
-    headers: headerRow.map((header, index) => header.trim() || `Kolom ${utils.encode_col(columns[index])}`),
+    columns,
     rows,
-    count: rowNumbers.size - 1,
+    validCount,
+    duplicateCount,
+    uniqueEmployeeCount: employeeColumn === undefined ? null : employeeIds.size,
+    period,
+  };
+}
+
+export function confirmPreview(preview: ImportPreview, id: string): ImportRecord {
+  const columns = preview.columns.slice(0, 9);
+  return {
+    id,
+    name: preview.file.name,
+    file: preview.file,
+    importedAt: new Date().toISOString(),
+    sheet: preview.sheet,
+    headers: columns.map(({ label }) => label),
+    rows: preview.rows.filter((row) => !row.issue).slice(0, 5)
+      .map(({ values }) => columns.map(({ index }) => values[index] ?? "")),
+    count: preview.validCount,
   };
 }
 
