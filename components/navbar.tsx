@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type Ref } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, Menu, Search, Settings, UserRound } from "lucide-react";
-import { navigationItems } from "./workspace/navigation";
+import { navigationItems, settingsLink } from "./workspace/navigation";
 import styles from "./navbar.module.css";
 
 type Popover = "search" | "account";
@@ -151,7 +151,7 @@ export function Navbar({
         )}
       </form>
       <div className={styles.headerActions}>
-        <Link href="/modul/pengaturan" className={`${styles.iconButton} ${styles.settings}`} aria-label="Pengaturan" prefetch={false}>
+        <Link href={settingsLink.href} className={`${styles.iconButton} ${styles.settings}`} aria-label="Pengaturan" prefetch={settingsLink.prefetch}>
           <Settings aria-hidden="true" />
         </Link>
         <div className={`${styles.headerItem} ${styles.account}`}>

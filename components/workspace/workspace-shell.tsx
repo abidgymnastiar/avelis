@@ -52,11 +52,11 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             <div className={styles.navGroup} key={group.label}>
               <p>{group.label}</p>
               <ul>
-                {group.items.map(({ href, label, icon: Icon }) => (
+                {group.items.map(({ href, label, icon: Icon, prefetch }) => (
                   <li key={href}>
                     <Link
                       href={href}
-                      prefetch={href.startsWith("/modul/") ? false : undefined}
+                      prefetch={prefetch}
                       aria-current={href === pathname ? "page" : undefined}
                       onClick={() => setMobileNavigation(false)}
                     >

@@ -9,13 +9,16 @@ type NavigationItem = {
   label: string;
   icon: LucideIcon;
   href: string;
+  prefetch?: false;
 };
 
-function moduleLink(slug: string, label: string, icon: LucideIcon): NavigationItem {
-  return { slug, label, icon, href: `/modul/${slug}` };
+function moduleLink(section: string, slug: string, label: string, icon: LucideIcon): NavigationItem {
+  return { slug, label, icon, href: `/${section}/${slug}`, prefetch: false };
 }
 
-export const navigation = [
+export const settingsLink = moduleLink("other", "pengaturan", "Pengaturan", Settings);
+
+export const navigation: { label: string; items: NavigationItem[] }[] = [
   {
     label: "Utama",
     items: [{ slug: "dashboard", label: "Dashboard", icon: House, href: "/dashboard" }],
@@ -23,37 +26,36 @@ export const navigation = [
   {
     label: "Master Data",
     items: [
-      moduleLink("karyawan", "Data Karyawan", Users),
-      moduleLink("unit-kerja", "Unit Kerja", Layers3),
-      moduleLink("shift-kerja", "Shift Kerja", CalendarDays),
+      moduleLink("master-data", "employees", "Data Karyawan", Users),
+      moduleLink("master-data", "unit-kerja", "Unit Kerja", Layers3),
+      moduleLink("master-data", "shift-kerja", "Shift Kerja", CalendarDays),
     ],
   },
   {
     label: "Manajemen Absensi",
     items: [
-      moduleLink("import-face-id", "Import Data Face ID", Upload),
+      moduleLink("attendance-management", "import-face-id", "Import Data Face ID", Upload),
       { slug: "rekap-absensi", label: "Rekap Absensi", icon: ClipboardList, href: "/dashboard#rekap-absensi" },
-      moduleLink("koreksi-absensi", "Koreksi Absensi", SquarePen),
-      moduleLink("izin-lembur", "Izin & Lembur", Clock),
+      moduleLink("attendance-management", "koreksi-absensi", "Koreksi Absensi", SquarePen),
+      moduleLink("attendance-management", "izin-lembur", "Izin & Lembur", Clock),
     ],
   },
   {
     label: "Manajemen Penggajian",
     items: [
-      moduleLink("penggajian", "Penggajian", Wallet),
-      moduleLink("proses-penggajian", "Proses Penggajian", CirclePlay),
-      moduleLink("riwayat-penggajian", "Riwayat Penggajian", History),
-      moduleLink("slip-gaji", "Slip Gaji", FileText),
+      moduleLink("payroll-management", "penggajian", "Penggajian", Wallet),
+      moduleLink("payroll-management", "proses-penggajian", "Proses Penggajian", CirclePlay),
+      moduleLink("payroll-management", "riwayat-penggajian", "Riwayat Penggajian", History),
+      moduleLink("payroll-management", "slip-gaji", "Slip Gaji", FileText),
     ],
   },
   {
     label: "Lainnya",
     items: [
-      moduleLink("laporan", "Laporan", ChartNoAxesColumnIncreasing),
-      moduleLink("pengaturan", "Pengaturan", Settings),
+      moduleLink("other", "laporan", "Laporan", ChartNoAxesColumnIncreasing),
+      settingsLink,
     ],
   },
-] satisfies { label: string; items: NavigationItem[] }[];
+];
 
 export const navigationItems: NavigationItem[] = navigation.flatMap((group) => group.items);
-export const moduleItems = navigationItems.filter((item) => item.href.startsWith("/modul/"));
