@@ -1,0 +1,244 @@
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  min-height: var(--topbar-height);
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem clamp(1rem, 1.8vw, 1.75rem);
+  border-bottom: 1px solid var(--border);
+  background: #fafbfff5;
+}
+
+.topbarTitle, .headerActions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: clamp(0.5rem, 1.6vw, 1.45rem);
+}
+
+.topbarTitle {
+  font-size: clamp(0.9rem, 1.25vw, 1.2rem);
+  font-weight: 750;
+}
+
+.topbarTitle > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktopMenu, .mobileMenu, .mobileSearch, .iconButton {
+  position: relative;
+  display: grid;
+  flex: none;
+  width: 2.375rem;
+  height: 2.375rem;
+  place-items: center;
+  padding: 0;
+  border-radius: 0.625rem;
+}
+
+:is(.desktopMenu, .mobileMenu, .mobileSearch, .iconButton) svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.topbar :is(.desktopMenu, .mobileMenu, .mobileSearch, .iconButton, .accountButton):hover {
+  background: #eaf0fd;
+}
+
+.mobileMenu, .mobileSearch {
+  display: none;
+}
+
+.search, .headerItem {
+  position: relative;
+}
+
+.searchField {
+  display: flex;
+  width: clamp(13rem, 25vw, 25rem);
+  align-items: center;
+  gap: 0.6rem;
+  padding-inline: 0.825rem;
+  border: 1px solid #dce3f3;
+  border-radius: 0.75rem;
+  background: #fff;
+  color: var(--muted);
+}
+
+.searchField:focus-within {
+  border-color: #84aaf2;
+  box-shadow: 0 0 0 2px #cde0ff;
+}
+
+.searchField svg, .popover svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+.searchField input {
+  width: 100%;
+  min-height: 2.15rem;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 0.75rem;
+}
+
+.searchField input:focus-visible {
+  outline: none;
+}
+
+.searchField input::placeholder {
+  color: #536382;
+}
+
+.unread {
+  position: absolute;
+  top: 0.42rem;
+  right: 0.49rem;
+  width: 0.47rem;
+  height: 0.47rem;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  background: #ff3e63;
+}
+
+.account {
+  padding-left: clamp(0.3rem, 0.9vw, 0.9rem);
+  border-left: 1px solid #e1e7f5;
+}
+
+.accountButton {
+  display: flex;
+  align-items: center;
+  gap: 0.52rem;
+  padding: 0.1rem 0.3rem;
+  border-radius: 0.65rem;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.accountButton > svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.avatar {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border-radius: 50%;
+  background: #9baacc;
+  color: #fff;
+}
+
+.avatar svg {
+  width: 1.12rem;
+  height: 1.12rem;
+  stroke-width: 2.5;
+}
+
+.popover {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  display: grid;
+  width: max-content;
+  min-width: 11rem;
+  max-width: min(18rem, 75vw);
+  gap: 0.25rem;
+  padding: 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: #fff;
+  box-shadow: 0 9px 26px #253d751f;
+  font-size: 0.82rem;
+}
+
+.popover p {
+  padding: 0.35rem 0.55rem;
+}
+
+.popover a {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 0.45rem;
+}
+
+.popover a:hover {
+  background: #edf3ff;
+}
+
+.searchResults {
+  left: 0;
+  width: 100%;
+  max-width: none;
+  max-height: min(24rem, 60svh);
+  overflow: auto;
+}
+
+@media (max-width: 58rem) {
+  .desktopMenu {
+    display: none;
+  }
+
+  .mobileMenu {
+    display: grid;
+  }
+}
+
+@media (max-width: 40rem) {
+  .topbar {
+    gap: 0.35rem;
+    padding-inline: 0.6rem;
+  }
+
+  .topbarTitle, .headerActions {
+    gap: 0.25rem;
+  }
+
+  .accountName, .accountButton > svg {
+    display: none;
+  }
+
+  .search {
+    position: static;
+  }
+
+  .mobileSearch {
+    display: grid;
+  }
+
+  .searchField {
+    position: absolute;
+    inset: calc(100% + 0.45rem) 0.75rem auto;
+    display: none;
+    width: auto;
+    background: #fff;
+  }
+
+  .searchField[data-open="true"] {
+    display: flex;
+  }
+
+  .searchField input {
+    min-height: 2.5rem;
+    font-size: 1rem;
+  }
+
+  .searchResults {
+    inset: calc(100% + 3.3rem) 0.75rem auto;
+    width: auto;
+  }
+}

@@ -145,7 +145,8 @@
 }
 
 .visibility:focus-visible,
-.signIn:focus-visible {
+.signIn:focus-visible,
+.dashboardLink:focus-visible {
   outline: 2px solid #0964d9;
   outline-offset: 3px;
 }
@@ -161,6 +162,19 @@
   color: var(--muted);
   font-size: 0.875rem;
   line-height: 1.5;
+}
+
+.dashboardLink {
+  display: block;
+  width: fit-content;
+  margin: 1rem auto 0;
+  padding: 0.35rem 0.5rem;
+  color: #075bc9;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .copyright {
