@@ -1,8 +1,9 @@
-import { ArrowRight, Building2, CirclePlay, ClipboardList, Clock, Radio, SquarePen, Upload, Zap } from "lucide-react";
+import { ArrowRight, Building2, Check, CircleCheck, ClipboardList, Clock, Eye, SquarePen, Upload, Wallet, Zap } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { navigationItems } from "@/components/workspace/navigation";
-import { activities, attendanceCategories, formatPercent, percentage, totalAttendance, type UnitAttendance } from "../dashboard-data";
+import { activities, attendanceCategories, formatPercent, payrollPreview, percentage, totalAttendance, type UnitAttendance } from "../dashboard-data";
 import styles from "../dashboard.module.css";
 
 const actionTones: Record<string, string> = {
@@ -16,11 +17,24 @@ const actionTones: Record<string, string> = {
 
 const activityIcons = {
   import: Upload,
-  payroll: CirclePlay,
+  payroll: Wallet,
   correction: SquarePen,
   recap: ClipboardList,
   leave: Clock,
 };
+
+const recapColumns: DataTableColumn<UnitAttendance>[] = [
+  { id: "number", header: "No", cell: (_, index) => index + 1 },
+  { id: "name", header: "Unit Kerja", rowHeader: true, cell: (row) => row.name },
+  { id: "employees", header: "Total Karyawan", align: "center", cell: (row) => row.employees },
+  ...attendanceCategories.map(({ key, label }): DataTableColumn<UnitAttendance> => ({
+    id: key,
+    header: label,
+    cell: ({ attendance }) => (
+      <><strong>{formatPercent(percentage(attendance[key], totalAttendance(attendance)))}</strong> <span>({attendance[key]} hari)</span></>
+    ),
+  })),
+];
 
 export function QuickActions() {
   return (
@@ -42,12 +56,12 @@ export function QuickActions() {
 
 export function RecentActivity() {
   const [expanded, setExpanded] = useState(false);
-  const visibleActivities = expanded ? activities : activities.slice(0, 3);
+  const visibleActivities = expanded ? activities : activities.slice(0, 4);
 
   return (
     <section id="aktivitas" className={styles.panel} aria-labelledby="recent-activity">
       <div className={styles.panelHeader}>
-        <h2 id="recent-activity"><Radio aria-hidden="true" /> Aktivitas Terbaru</h2>
+        <h2 id="recent-activity">Aktivitas Terbaru</h2>
         <button type="button" className={styles.textAction} aria-expanded={expanded} aria-controls="activity-list" onClick={() => setExpanded(!expanded)}>
           {expanded ? "Ringkas" : "Lihat Semua"} <ArrowRight aria-hidden="true" />
         </button>
@@ -60,13 +74,51 @@ export function RecentActivity() {
               <span className={styles.activityIcon} data-tone={activity.tone}><Icon aria-hidden="true" /></span>
               <div>
                 <strong>{activity.title}</strong>
-                {"detail" in activity && <p>{activity.detail}</p>}
+                <p>{activity.detail}</p>
               </div>
               <span className={styles.activityTime}>{activity.time}</span>
             </li>
           );
         })}
       </ul>
+    </section>
+  );
+}
+
+export function PayrollStatus() {
+  const [expanded, setExpanded] = useState(false);
+  const { period, steps } = payrollPreview;
+
+  return (
+    <section className={styles.panel} aria-labelledby="payroll-status">
+      <div className={styles.payrollHeading}>
+        <span className={styles.payrollIcon} data-tone="violet"><Wallet aria-hidden="true" /></span>
+        <div>
+          <h2 id="payroll-status">Status Penggajian</h2>
+          <p>Periode {period}</p>
+        </div>
+      </div>
+      <ol className={styles.payrollSteps} aria-label="Tahapan penggajian yang selesai">
+        {steps.map(({ label }) => (
+          <li key={label}>
+            <span><Check aria-hidden="true" /></span>
+            {label}
+          </li>
+        ))}
+      </ol>
+      <div className={styles.payrollNotice}>
+        <CircleCheck aria-hidden="true" />
+        <div>
+          <strong>Penggajian periode {period} telah selesai.</strong>
+          <p>Slip gaji siap diakses oleh karyawan.</p>
+        </div>
+        <button type="button" aria-expanded={expanded} aria-controls="payroll-details" onClick={() => setExpanded(!expanded)}>
+          <Eye aria-hidden="true" /> {expanded ? "Tutup Detail" : "Lihat Detail"}
+        </button>
+      </div>
+      <ol className={styles.payrollDetails} id="payroll-details" hidden={!expanded}>
+        {steps.map(({ label, detail }) => <li key={label}><strong>{label}</strong><p>{detail}</p></li>)}
+      </ol>
     </section>
   );
 }
@@ -83,33 +135,13 @@ export function UnitRecap({ units, period }: { units: UnitAttendance[]; period: 
           {expanded ? "Ringkas" : "Lihat Detail"} <ArrowRight aria-hidden="true" />
         </button>
       </div>
-      <div className={styles.tableScroll} tabIndex={0} role="region" aria-labelledby="unit-recap">
-        <table className={styles.table}>
-          <caption className={styles.srOnly}>Rekap absensi {period}</caption>
-          <thead>
-            <tr>
-              <th scope="col">No</th>
-              <th scope="col">Unit Kerja</th>
-              <th scope="col">Total Karyawan</th>
-              {attendanceCategories.map(({ key, label }) => <th key={key} scope="col">{label}</th>)}
-            </tr>
-          </thead>
-          <tbody id="recap-rows">
-            {visibleUnits.map(({ name, employees, attendance }, index) => {
-              const total = totalAttendance(attendance);
-              return (
-                <tr key={name}>
-                  <td>{index + 1}</td>
-                  <th scope="row">{name}</th>
-                  <td>{employees}</td>
-                  {attendanceCategories.map(({ key }) => (
-                    <td key={key}><strong>{formatPercent(percentage(attendance[key], total))}</strong> <span>({attendance[key]} hari)</span></td>
-                  ))}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <div id="recap-rows" className={styles.recapTable}>
+        <DataTable
+          label={`Rekap absensi ${period}`}
+          rows={visibleUnits}
+          columns={recapColumns}
+          getRowId={(row) => row.name}
+        />
       </div>
     </section>
   );

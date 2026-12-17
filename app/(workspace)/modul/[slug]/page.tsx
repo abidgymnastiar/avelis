@@ -8,7 +8,9 @@ import styles from "@/components/workspace/workspace.module.css";
 type ModulePageProps = { params: Promise<{ slug: string }> };
 
 export function generateStaticParams() {
-  return moduleItems.map(({ slug }) => ({ slug }));
+  return moduleItems
+    .filter(({ slug }) => slug !== "karyawan" && slug !== "import-face-id")
+    .map(({ slug }) => ({ slug }));
 }
 
 export async function generateMetadata({ params }: ModulePageProps): Promise<Metadata> {

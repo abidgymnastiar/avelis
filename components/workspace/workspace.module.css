@@ -1,14 +1,14 @@
 .shell {
-  --sidebar-width: clamp(12rem, 15.5vw, 17rem);
-  --topbar-height: 3.875rem;
-  --ink: #141d43;
-  --muted: #4d5d7c;
-  --primary: #1764e3;
-  --border: #dee6f7;
+  --sidebar-width: clamp(12rem, 15.6vw, 16.5rem);
+  --topbar-height: 4.125rem;
+  --ink: #17253b;
+  --muted: #53647a;
+  --primary: #175bce;
+  --border: #e0e6ee;
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   min-height: 100svh;
-  background: #eef3fd;
+  background: linear-gradient(155deg, #f6f8fc 0%, #edf4fc 100%);
   color: var(--ink);
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
@@ -68,41 +68,22 @@
   height: 100svh;
   min-width: 0;
   overflow: hidden;
-  border-right: 1px solid #e1e8f6;
-  background: linear-gradient(155deg, #f9faff 0%, #f0f3fd 72%, #e8efff 100%);
-}
-
-.sidebar::before,
-.sidebar::after {
-  position: absolute;
-  z-index: -1;
-  inset: auto -42% -7rem -20%;
-  height: 12rem;
-  border-radius: 52% 48% 0 0;
-  background: #dfebff;
-  content: "";
-  transform: rotate(-20deg);
-  pointer-events: none;
-}
-
-.sidebar::after {
-  inset-block-end: -8.1rem;
-  background: #cbdffc;
-  transform: rotate(-14deg);
+  border-right: 1px solid var(--border);
+  background: #fff;
 }
 
 .brand {
   display: flex;
   flex-shrink: 0;
-  min-height: 5.25rem;
+  min-height: var(--topbar-height);
   align-items: center;
-  justify-content: center;
-  padding-inline: 0.875rem;
+  padding-inline: 1.4rem;
+  border-bottom: 1px solid var(--border);
 }
 
 .brand img {
   display: block;
-  width: clamp(6.25rem, 9vw, 8.25rem);
+  width: clamp(6.25rem, 8.15vw, 7.35rem);
   height: auto;
 }
 
@@ -110,33 +91,36 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0.55rem 0.875rem 1.25rem;
+  padding: 1.35rem 0.8rem 1.25rem;
   scrollbar-width: thin;
 }
 
 .navGroup + .navGroup {
-  margin-top: 1.05rem;
+  margin-top: 0.7rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid #edf1f6;
 }
 
 .navGroup > p {
   padding: 0 0.625rem 0.42rem;
-  color: #244780;
+  color: #596b84;
   font-size: 0.6875rem;
-  font-weight: 750;
+  font-weight: 600;
   letter-spacing: 0.045em;
   text-transform: uppercase;
 }
 
 .navGroup a {
+  position: relative;
   display: flex;
-  min-height: 2.065rem;
+  min-height: 2.2rem;
   align-items: center;
   gap: 0.65rem;
   padding: 0.43rem 0.625rem;
   border-radius: 0.65rem;
-  font-size: 0.8125rem;
-  font-weight: 550;
-  line-height: 1.15;
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.3;
 }
 
 .navGroup svg {
@@ -148,13 +132,22 @@
 }
 
 .navGroup a:hover {
-  background: #e6eeff;
+  background: #f2f6fb;
 }
 
 .navGroup a[aria-current="page"] {
-  background: linear-gradient(110deg, #5a63ef, #3a63ec);
-  box-shadow: 0 4px 11px #4266e429;
-  color: #fff;
+  background: #e9f1ff;
+  color: #124da8;
+  font-weight: 500;
+}
+
+.navGroup a[aria-current="page"]::before {
+  position: absolute;
+  inset: 0.5rem auto 0.5rem 0;
+  width: 0.16rem;
+  border-radius: 0 0.2rem 0.2rem 0;
+  background: var(--primary);
+  content: "";
 }
 
 .navGroup a[aria-current="page"] svg {
