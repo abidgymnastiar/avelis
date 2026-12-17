@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { EmployeeList } from "@/features/employees/employee-list";
+import { EmployeeList } from "@/views/employees/employee-list";
 
 export const metadata: Metadata = { title: "Data Karyawan | Avelis" };
 

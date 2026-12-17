@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AttendanceImport } from "@/features/attendance-import/attendance-import";
+import { AttendanceImport } from "@/views/attendance-import/attendance-import";
 
 export const metadata: Metadata = { title: "Import Data Face ID | Avelis" };
 
