@@ -172,7 +172,7 @@
   padding: 0.35rem 0.55rem;
 }
 
-.popover a {
+.popover a, .popover button {
   display: flex;
   align-items: center;
   gap: 0.55rem;
@@ -180,7 +180,12 @@
   border-radius: 0.45rem;
 }
 
-.popover a:hover {
+.popover button {
+  width: 100%;
+  cursor: pointer;
+}
+
+.popover a:hover, .popover button:hover {
   background: #edf3ff;
 }
 

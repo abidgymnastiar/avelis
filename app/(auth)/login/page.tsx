@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import Link from "next/link";
 import background from "@/public/background/Background.png";
 import blueLogo from "@/public/logo/Logo-Light.png";
 import { LoginForm } from "./login-form";
@@ -37,10 +36,6 @@ export default function LoginPage() {
         </header>
 
         <LoginForm />
-
-        <Link href="/dashboard" className={styles.dashboardLink}>
-          Buka Dashboard tanpa login
-        </Link>
 
         <footer className={styles.copyright}>
           © 2026 Avelis. Seluruh hak cipta dilindungi.

@@ -1,23 +1,17 @@
 "use client";
 
 import { Eye, EyeOff, LockKeyhole, UserRound } from "lucide-react";
-import { useState } from "react";
+import { useActionState, useState } from "react";
+import { login } from "./actions";
 import styles from "./login.module.css";
 
 export function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, action, pending] = useActionState(login, "");
   const PasswordVisibilityIcon = showPassword ? Eye : EyeOff;
 
   return (
-    <form
-      className={styles.form}
-      method="post"
-      onSubmit={(event) => {
-        event.preventDefault();
-        setMessage("Fitur masuk belum tersedia.");
-      }}
-    >
+    <form className={styles.form} action={action}>
       <div className={styles.fields}>
         <div className={styles.field}>
           <label htmlFor="login-identifier">Nama pengguna</label>
@@ -25,6 +19,7 @@ export function LoginForm() {
             <UserRound aria-hidden="true" />
             <input
               id="login-identifier"
+              name="username"
               type="text"
               autoComplete="username"
               autoCapitalize="none"
@@ -41,6 +36,7 @@ export function LoginForm() {
             <LockKeyhole aria-hidden="true" />
             <input
               id="login-password"
+              name="password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               placeholder="Masukkan kata sandi"
@@ -61,8 +57,8 @@ export function LoginForm() {
         </div>
       </div>
 
-      <button className={styles.signIn} type="submit">
-        Masuk
+      <button className={styles.signIn} type="submit" disabled={pending}>
+        {pending ? "Memproses..." : "Masuk"}
       </button>
 
       <p className={styles.status} role="status">

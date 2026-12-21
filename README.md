@@ -2,7 +2,23 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Getting Started
 
-First, run the development server:
+Configure `.env` with `DB_PASSWORD`, a matching PostgreSQL `DATABASE_URL`,
+`AUTH_URL=http://localhost:3000`, and `AUTH_SECRET` (generate a value with
+`openssl rand -base64 32`). Use the application's actual URL for `AUTH_URL`
+when running on a different host or port.
+Then start the database and prepare the login account:
+
+```bash
+npm install
+docker compose up -d postgres
+npx prisma migrate deploy
+npx prisma generate
+npx prisma db seed
+```
+
+The seeded development account uses username `admin` and password `password`.
+
+Run the development server:
 
 ```bash
 npm run dev

@@ -144,9 +144,13 @@
   background: linear-gradient(105deg, #075bc9, #0742a6);
 }
 
+.signIn:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
 .visibility:focus-visible,
-.signIn:focus-visible,
-.dashboardLink:focus-visible {
+.signIn:focus-visible {
   outline: 2px solid #0964d9;
   outline-offset: 3px;
 }
@@ -159,22 +163,9 @@
 
 .status:not(:empty) {
   margin-block-start: 0.75rem;
-  color: var(--muted);
+  color: #b91c1c;
   font-size: 0.875rem;
   line-height: 1.5;
-}
-
-.dashboardLink {
-  display: block;
-  width: fit-content;
-  margin: 1rem auto 0;
-  padding: 0.35rem 0.5rem;
-  color: #075bc9;
-  font-size: 0.875rem;
-  font-weight: 600;
-  text-align: center;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
 }
 
 .copyright {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type Ref } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, Menu, Search, Settings, UserRound } from "lucide-react";
+import { logout } from "@/app/(auth)/login/actions";
 import { navigationItems, settingsLink } from "./workspace/navigation";
 import styles from "./navbar.module.css";
 
@@ -169,7 +170,9 @@ export function Navbar({
           {popover === "account" && (
             <div className={styles.popover}>
               <p><strong>Admin</strong></p>
-              <Link href="/login" onClick={closePanels}>Halaman masuk</Link>
+              <form action={logout}>
+                <button type="submit">Keluar</button>
+              </form>
             </div>
           )}
         </div>
