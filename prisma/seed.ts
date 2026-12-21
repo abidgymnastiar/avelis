@@ -8,7 +8,7 @@ async function seed() {
     update: {},
     create: {
       username: "admin",
-      passwordHash: await hash("password", 12),
+      password: await hash("password", 12),
     },
   });
 

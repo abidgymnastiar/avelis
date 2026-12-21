@@ -29,7 +29,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           where: { username: username.trim() },
         });
 
-        if (!user || !(await compare(password, user.passwordHash))) {
+        if (!user || !(await compare(password, user.password))) {
           return null;
         }
 
