@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { CalendarDays, CircleCheck, FileSpreadsheet, Fingerprint, TriangleAlert, Upload, Users, X } from "lucide-react";
+import { CalendarDays, CircleCheck, FileSpreadsheet, Fingerprint, Plus, TriangleAlert, Upload, Users, X } from "lucide-react";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
-import type { ImportPreview, PreviewRow } from "./import-files";
+import { formatPeriodRange, type AttendancePeriod, type ImportPreview, type PreviewRow } from "./import-files";
 import styles from "./attendance-import.module.css";
 
 const numbers = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 });
@@ -18,13 +18,19 @@ const issueColumn: DataTableColumn<PreviewRow> = {
   cell: ({ issue }) => <span className={styles.issue}>{issue}</span>,
 };
 
-export function ImportPreviewDialog({ preview, onCancel, onImport }: {
+export function ImportPreviewDialog({ preview, periods, onCancel, onImport }: {
   preview: ImportPreview;
+  periods: AttendancePeriod[];
   onCancel: () => void;
-  onImport: () => void;
+  onImport: (period: AttendancePeriod) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [issuesOnly, setIssuesOnly] = useState(false);
+  const [selectedPeriodId, setSelectedPeriodId] = useState("");
+  const [creatingPeriod, setCreatingPeriod] = useState(false);
+  const [periodName, setPeriodName] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const issueCount = preview.rows.length - preview.validCount;
   const { size } = preview.file;
   const fileSize = size < 1024
@@ -32,9 +38,16 @@ export function ImportPreviewDialog({ preview, onCancel, onImport }: {
     : size < 1024 * 1024
       ? `${numbers.format(size / 1024)} KB`
       : `${numbers.format(size / (1024 * 1024))} MB`;
-  const period = preview.period && (preview.period.from === preview.period.to
+  const scanRange = preview.period && (preview.period.from === preview.period.to
     ? dates.format(preview.period.from)
     : dates.formatRange(preview.period.from, preview.period.to));
+  const selectedPeriod = creatingPeriod
+    ? { id: "", name: periodName.trim(), startDate, endDate }
+    : periods.find(({ id }) => id === selectedPeriodId);
+  const periodValid = Boolean(selectedPeriod?.name && selectedPeriod.startDate && selectedPeriod.endDate
+    && selectedPeriod.startDate <= selectedPeriod.endDate);
+  const outsidePeriod = periodValid && selectedPeriod && preview.period
+    && (preview.period.from < Date.parse(selectedPeriod.startDate) || preview.period.to > Date.parse(selectedPeriod.endDate));
 
   const metrics = [
     { label: "Total Data", value: preview.rows.length, icon: Users, tone: "blue" },
@@ -65,6 +78,11 @@ export function ImportPreviewDialog({ preview, onCancel, onImport }: {
   function cancel() {
     dialog.current?.close();
     onCancel();
+  }
+
+  function confirmImport() {
+    if (!selectedPeriod || !periodValid || preview.validCount === 0) return;
+    onImport(creatingPeriod ? { ...selectedPeriod, id: crypto.randomUUID() } : selectedPeriod);
   }
 
   return (
@@ -100,10 +118,57 @@ export function ImportPreviewDialog({ preview, onCancel, onImport }: {
             </p>
           </div>
           <div className={styles.filePeriod}>
-            <span>{period ? "Periode Absensi" : "Lembar File"}</span>
-            <p>{period && <CalendarDays aria-hidden="true" />}{period ?? preview.sheet}</p>
+            <span>{scanRange ? "Rentang Tanggal Scan" : "Lembar File"}</span>
+            <p>{scanRange && <CalendarDays aria-hidden="true" />}{scanRange ?? preview.sheet}</p>
           </div>
         </div>
+
+        <section className={styles.periodSection} aria-labelledby="period-title">
+          <div className={styles.periodHeader}>
+            <h3 id="period-title"><CalendarDays aria-hidden="true" />Periode Absensi</h3>
+            <button type="button" className={styles.newPeriodButton} aria-expanded={creatingPeriod} onClick={() => setCreatingPeriod((current) => !current)}>
+              {creatingPeriod ? <X aria-hidden="true" /> : <Plus aria-hidden="true" />}
+              {creatingPeriod ? "Batal Buat Periode" : "Buat Periode Baru"}
+            </button>
+          </div>
+
+          {creatingPeriod ? (
+            <div className={styles.periodFields}>
+              <label>
+                Nama Periode
+                <input type="text" value={periodName} onChange={(event) => setPeriodName(event.target.value)} placeholder="Contoh: Desember 2026" required />
+              </label>
+              <label>
+                Tanggal Mulai
+                <input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} required />
+              </label>
+              <label>
+                Tanggal Akhir
+                <input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} required />
+              </label>
+            </div>
+          ) : (
+            <div className={styles.periodFields}>
+              <label className={styles.periodSelect}>
+                Pilih Periode
+                <select value={selectedPeriodId} onChange={(event) => setSelectedPeriodId(event.target.value)} required>
+                  <option value="">Pilih periode yang tersedia</option>
+                  {periods.map((period) => (
+                    <option key={period.id} value={period.id}>{period.name} ({formatPeriodRange(period)})</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
+
+          {creatingPeriod && startDate && endDate && startDate > endDate && (
+            <p className={styles.periodWarning} role="alert">Tanggal akhir harus sama dengan atau setelah tanggal mulai.</p>
+          )}
+          {outsidePeriod && (
+            <p className={styles.periodWarning} role="status"><TriangleAlert aria-hidden="true" />Rentang tanggal scan di file berada di luar periode yang dipilih.</p>
+          )}
+          {creatingPeriod && periodValid && <p className={styles.periodHint}>Periode baru akan ditambahkan saat data diimpor.</p>}
+        </section>
 
         <dl className={styles.reviewMetrics}>
           {metrics.map(({ label, value, icon: Icon, tone }) => (
@@ -142,7 +207,7 @@ export function ImportPreviewDialog({ preview, onCancel, onImport }: {
       <footer className={styles.reviewFooter}>
         {issueCount > 0 && <p>{numbers.format(preview.validCount)} baris valid akan diimpor ke riwayat sesi.</p>}
         <button type="button" className={styles.cancelButton} onClick={cancel}>Batal</button>
-        <button type="button" className={styles.importButton} disabled={preview.validCount === 0} onClick={onImport}>
+        <button type="button" className={styles.importButton} disabled={preview.validCount === 0 || !periodValid} onClick={confirmImport}>
           <Upload aria-hidden="true" /> Import Data
         </button>
       </footer>

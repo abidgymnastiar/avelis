@@ -7,7 +7,7 @@ import { ChevronRight, CircleCheck, Download, Eye, FileSpreadsheet, FolderOpen, 
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import illustration from "@/public/attendance/face-id-upload.webp";
 import { ImportPreviewDialog } from "./import-preview-dialog";
-import { acceptedFileTypes, confirmPreview, downloadRecord, maxFileSize, previewFile, sampleImports, type ImportPreview, type ImportRecord } from "./import-files";
+import { acceptedFileTypes, confirmPreview, downloadRecord, formatPeriodRange, maxFileSize, previewFile, sampleImports, type AttendancePeriod, type ImportPreview, type ImportRecord } from "./import-files";
 import styles from "./attendance-import.module.css";
 
 const dateFormat = new Intl.DateTimeFormat("id-ID", {
@@ -26,6 +26,16 @@ const columns: DataTableColumn<ImportRecord>[] = [
     cell: ({ name }) => <span className={styles.filename}><FileSpreadsheet aria-hidden="true" />{name}</span>,
   },
   { id: "date", header: "Tanggal Import", cell: ({ importedAt }) => dateFormat.format(new Date(importedAt)) },
+  {
+    id: "period",
+    header: "Periode Absensi",
+    cell: ({ period }) => (
+      <div className={styles.historyPeriod}>
+        <span>{period.name}</span>
+        <small>{formatPeriodRange(period)}</small>
+      </div>
+    ),
+  },
   { id: "count", header: "Jumlah Data", align: "center", cell: ({ count }) => numberFormat.format(count) },
   {
     id: "status",
@@ -48,6 +58,7 @@ export function AttendanceImport() {
   const processing = useRef(false);
   const dragDepth = useRef(0);
   const nextId = useRef(1);
+  const periods = Array.from(new Map(history.map(({ period }) => [period.id, period])).values());
 
   async function reviewFiles(files: FileList) {
     if (processing.current || draft || files.length === 0) return;
@@ -86,12 +97,12 @@ export function AttendanceImport() {
     }
   }
 
-  function importReviewedFile() {
+  function importReviewedFile(period: AttendancePeriod) {
     if (!draft || draft.validCount === 0) return;
-    const record = confirmPreview(draft, `file-${nextId.current++}`);
+    const record = confirmPreview(draft, `file-${nextId.current++}`, period);
     setHistory((current) => [record, ...current]);
     setDraft(undefined);
-    setNotice({ kind: "success", text: `${numberFormat.format(record.count)} baris dari ${record.name} ditambahkan ke riwayat sesi.` });
+    setNotice({ kind: "success", text: `${numberFormat.format(record.count)} baris dari ${record.name} ditambahkan ke periode ${period.name} dalam riwayat sesi.` });
   }
 
   function handleDragEnter(event: DragEvent<HTMLDivElement>) {
@@ -219,7 +230,7 @@ export function AttendanceImport() {
         />
       </section>
 
-      {draft && <ImportPreviewDialog preview={draft} onCancel={() => setDraft(undefined)} onImport={importReviewedFile} />}
+      {draft && <ImportPreviewDialog preview={draft} periods={periods} onCancel={() => setDraft(undefined)} onImport={importReviewedFile} />}
 
       <dialog className={styles.dialog} ref={dialog} aria-labelledby="preview-title">
         <div className={styles.dialogHeading}>
@@ -234,6 +245,7 @@ export function AttendanceImport() {
               <div><dt>Nama File</dt><dd>{details.name}</dd></div>
               <div><dt>Lembar</dt><dd>{details.sheet}</dd></div>
               <div><dt>Jumlah Data</dt><dd>{numberFormat.format(details.count)} baris</dd></div>
+              <div><dt>Periode Absensi</dt><dd>{details.period.name} ({formatPeriodRange(details.period)})</dd></div>
             </dl>
             <DataTable<{ id: string; values: string[] }>
               label="Pratinjau baris dan kolom awal"

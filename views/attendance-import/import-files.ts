@@ -8,11 +8,34 @@ type HistoryPreview = {
   count: number;
 };
 
+export type AttendancePeriod = {
+  id: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+};
+
 export type ImportRecord = HistoryPreview & {
   id: string;
   name: string;
   importedAt: string;
+  period: AttendancePeriod;
   file?: File;
+};
+
+const periodDateFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "UTC" });
+
+export function formatPeriodRange(period: AttendancePeriod) {
+  const start = periodDateFormat.format(new Date(period.startDate));
+  const end = periodDateFormat.format(new Date(period.endDate));
+  return period.startDate === period.endDate ? start : `${start} – ${end}`;
+}
+
+const novemberPeriod: AttendancePeriod = {
+  id: "2026-11", name: "November 2026", startDate: "2026-10-15", endDate: "2026-11-14",
+};
+const decemberPeriod: AttendancePeriod = {
+  id: "2026-12", name: "Desember 2026", startDate: "2026-11-15", endDate: "2026-12-14",
 };
 
 const sampleColumns = ["NIK", "Tanggal", "Jam", "Keterangan"];
@@ -25,14 +48,15 @@ function sampleRow(date: string, index: number) {
 }
 
 export const sampleImports: ImportRecord[] = [
-  { date: "16", time: "09:24", count: 3482 },
-  { date: "15", time: "09:18", count: 3479 },
-  { date: "14", time: "09:20", count: 3476 },
-  { date: "13", time: "09:15", count: 3471 },
-].map(({ date, time, count }) => ({
+  { date: "16", time: "09:24", count: 3482, period: decemberPeriod },
+  { date: "15", time: "09:18", count: 3479, period: decemberPeriod },
+  { date: "14", time: "09:20", count: 3476, period: novemberPeriod },
+  { date: "13", time: "09:15", count: 3471, period: novemberPeriod },
+].map(({ date, time, count, period }) => ({
   id: `sample-${date}`,
   name: `Absensi_FaceID_${date}-11-2026.xlsx`,
   importedAt: `2026-11-${date}T${time}:00+07:00`,
+  period,
   sheet: "Absensi",
   headers: sampleColumns,
   rows: Array.from({ length: 5 }, (_, index) => sampleRow(`${date}/11/2026`, index)),
@@ -161,13 +185,14 @@ export async function previewFile(file: File): Promise<ImportPreview | null> {
   };
 }
 
-export function confirmPreview(preview: ImportPreview, id: string): ImportRecord {
+export function confirmPreview(preview: ImportPreview, id: string, period: AttendancePeriod): ImportRecord {
   const columns = preview.columns.slice(0, 9);
   return {
     id,
     name: preview.file.name,
     file: preview.file,
     importedAt: new Date().toISOString(),
+    period,
     sheet: preview.sheet,
     headers: columns.map(({ label }) => label),
     rows: preview.rows.filter((row) => !row.issue).slice(0, 5)

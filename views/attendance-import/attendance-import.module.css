@@ -209,6 +209,16 @@
   margin-top: 0.3rem;
 }
 
+.historyPeriod {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.historyPeriod small {
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
 .filename, .status, .actions {
   display: inline-flex;
   align-items: center;
@@ -439,6 +449,115 @@
   flex: none;
 }
 
+.periodSection {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: #fff;
+}
+
+.periodHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+}
+
+.periodHeader h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.periodHeader h3 svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  color: var(--primary);
+}
+
+.newPeriodButton {
+  display: inline-flex;
+  min-height: 2.1rem;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid #c9dcfa;
+  border-radius: 0.5rem;
+  background: #f5f9ff;
+  color: var(--primary);
+  font-size: 0.8rem;
+  font-weight: 550;
+}
+
+.newPeriodButton:hover {
+  background: #eaf2ff;
+}
+
+.newPeriodButton svg, .periodWarning svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+
+.periodFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+
+.periodFields label {
+  display: grid;
+  min-width: 0;
+  gap: 0.35rem;
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.periodSelect {
+  grid-column: 1 / -1;
+}
+
+.periodFields input, .periodFields select {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.45rem;
+  padding: 0.43rem 0.65rem;
+  border: 1px solid #d5e0ee;
+  border-radius: 0.5rem;
+  background: #f9fbfe;
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 400;
+}
+
+.periodFields input:focus, .periodFields select:focus {
+  border-color: var(--primary);
+  outline: 2px solid #dce9ff;
+  outline-offset: 1px;
+}
+
+.periodHint {
+  color: var(--muted);
+  font-size: 0.77rem;
+}
+
+.periodWarning {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.45rem;
+  background: #fff4e0;
+  color: #935b0d;
+  font-size: 0.79rem;
+}
+
 .reviewMetrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -596,6 +715,10 @@
 }
 
 @media (max-width: 40rem) {
+  .periodFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .reviewMetrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
