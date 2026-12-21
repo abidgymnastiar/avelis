@@ -8,9 +8,9 @@ import styles from "../dashboard.module.css";
 
 const actionTones: Record<string, string> = {
   "import-face-id": "blue",
-  "rekap-absensi": "green",
-  "koreksi-absensi": "violet",
-  "izin-lembur": "orange",
+  "attendance-recap": "green",
+  "attendance-correction": "violet",
+  "leave-and-overtime": "orange",
   "proses-penggajian": "blue",
   laporan: "violet",
 };

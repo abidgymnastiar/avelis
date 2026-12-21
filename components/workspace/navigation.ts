@@ -17,6 +17,7 @@ function moduleLink(section: string, slug: string, label: string, icon: LucideIc
 }
 
 export const settingsLink = moduleLink("other", "pengaturan", "Pengaturan", Settings);
+export const leaveAndOvertimeLink = moduleLink("attendance-management", "leave-and-overtime", "Izin & Lembur", Clock);
 
 export const navigation: { label: string; items: NavigationItem[] }[] = [
   {
@@ -35,9 +36,9 @@ export const navigation: { label: string; items: NavigationItem[] }[] = [
     label: "Manajemen Absensi",
     items: [
       moduleLink("attendance-management", "import-face-id", "Import Data Face ID", Upload),
-      { slug: "rekap-absensi", label: "Rekap Absensi", icon: ClipboardList, href: "/dashboard#rekap-absensi" },
-      moduleLink("attendance-management", "koreksi-absensi", "Koreksi Absensi", SquarePen),
-      moduleLink("attendance-management", "izin-lembur", "Izin & Lembur", Clock),
+      moduleLink("attendance-management", "attendance-recap", "Rekap Absensi", ClipboardList),
+      moduleLink("attendance-management", "attendance-correction", "Koreksi Absensi", SquarePen),
+      leaveAndOvertimeLink,
     ],
   },
   {

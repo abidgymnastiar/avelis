@@ -24,9 +24,21 @@ const nextConfig: NextConfig = {
         destination: "/master-data/:slug",
         permanent: true,
       },
+      ...["/modul", "/manajemen-absensi", "/attendance-management"].flatMap((path) => [
+        {
+          source: `${path}/koreksi-absensi`,
+          destination: "/attendance-management/attendance-correction",
+          permanent: true,
+        },
+        {
+          source: `${path}/izin-lembur`,
+          destination: "/attendance-management/leave-and-overtime",
+          permanent: true,
+        },
+      ]),
       {
-        source: "/modul/:slug(import-face-id|koreksi-absensi|izin-lembur)",
-        destination: "/attendance-management/:slug",
+        source: "/modul/import-face-id",
+        destination: "/attendance-management/import-face-id",
         permanent: true,
       },
       {
