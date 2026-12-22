@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { AttendanceDetail } from "./attendance-detail";
 import {
   datesFor, departments, fullDate, periods, rowsFor, shiftKey, summarize,
-  type EmployeeRow, type Selection, type Shift,
+  type Department, type EmployeeRow, type Selection, type Shift,
 } from "./recap-data";
 import styles from "./attendance-recap.module.css";
 
@@ -45,6 +45,7 @@ function ShiftTable({
                           className={styles.shift}
                           data-tone={shift.end ? "green" : "amber"}
                           aria-haspopup="dialog"
+                          title={shift.department.name}
                           aria-label={`${row.employee.name}, ${fullDate.format(new Date(date))}${shift.end ? "" : ", perlu koreksi"}`}
                           onClick={() => onSelect(row, date)}
                         >1</button>
@@ -78,6 +79,7 @@ export function AttendanceRecap() {
   const [mode, setMode] = useState<"department" | "employee">("department");
   const [selection, setSelection] = useState<Selection | null>(null);
   const [corrections, setCorrections] = useState<Record<string, Shift>>({});
+  const [departmentChanges, setDepartmentChanges] = useState<Record<string, Department>>({});
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -88,18 +90,28 @@ export function AttendanceRecap() {
   const search = query.trim().toLowerCase();
   const availableDepartments = departments.filter((item) => !unit || item.unit === unit);
   const rows = sourceRows.filter(({ employee }) =>
-    (!unit || employee.department.unit === unit) &&
-    (!department || employee.department.name === department) &&
-    (employee.nip.includes(search) || employee.name.toLowerCase().includes(search)),
-  ).map(({ employee, shifts }) => ({
-    employee,
-    shifts: Object.fromEntries(Object.entries(shifts).map(([date, shift]) => [
-      date, corrections[shiftKey(employee, date)] ?? shift,
-    ])),
-  }));
+    employee.nip.includes(search) || employee.name.toLowerCase().includes(search),
+  ).map(({ employee, shifts }) => {
+    const dailyShifts = Object.entries(shifts).map(([date, shift]) => {
+      const key = shiftKey(employee, date);
+      return [date, {
+        ...shift,
+        ...corrections[key],
+        department: departmentChanges[key] ?? shift.department,
+      }] as const;
+    }).filter(([, shift]) =>
+      (!unit || shift.department.unit === unit) &&
+      (!department || shift.department.name === department),
+    );
+    return { employee, shifts: Object.fromEntries(dailyShifts) };
+  }).filter(({ shifts }) => Object.keys(shifts).length > 0);
   const totals = summarize(rows);
-  const groups = availableDepartments.map(({ name }) => ({
-    name, rows: rows.filter(({ employee }) => employee.department.name === name),
+  const groups = availableDepartments.map((item) => ({
+    name: item.name,
+    rows: rows.map(({ employee, shifts }) => ({
+      employee: { ...employee, department: item },
+      shifts: Object.fromEntries(Object.entries(shifts).filter(([, shift]) => shift.department.name === item.name)),
+    })).filter(({ shifts }) => Object.keys(shifts).length > 0),
   })).filter((group) => group.rows.length);
   const selectedKey = selection && shiftKey(selection.employee, selection.date);
   const selectedCorrection = selectedKey ? corrections[selectedKey] : undefined;
@@ -111,7 +123,7 @@ export function AttendanceRecap() {
   function openDetail(row: EmployeeRow, date: string) {
     const source = sourceRows.find(({ employee }) => employee.nip === row.employee.nip);
     const scan = source?.shifts[date];
-    if (scan) setSelection({ employee: row.employee, date, scan });
+    if (source && scan) setSelection({ employee: source.employee, date, scan });
   }
 
   async function exportExcel() {
@@ -120,7 +132,10 @@ export function AttendanceRecap() {
     try {
       const { utils, writeFile } = await import("xlsx");
       const workbook = utils.book_new();
-      const sheets = mode === "department" ? groups : [{ name: "Per Karyawan", rows }];
+      const employeeRows = rows.flatMap(({ employee }) => groups.flatMap((group) =>
+        group.rows.filter((row) => row.employee.nip === employee.nip),
+      ));
+      const sheets = mode === "department" ? groups : [{ name: "Per Karyawan", rows: employeeRows }];
       for (const sheet of sheets) {
         const records = sheet.rows.map(({ employee, shifts }) => [
           employee.nip, employee.name, employee.department.unit, employee.department.name,
@@ -214,6 +229,8 @@ export function AttendanceRecap() {
             selection={selection}
             shift={selectedCorrection ?? selection.scan}
             corrected={Boolean(selectedCorrection)}
+            department={departmentChanges[shiftKey(selection.employee, selection.date)] ?? selection.employee.department}
+            onChangeDepartment={(department) => setDepartmentChanges((current) => ({ ...current, [shiftKey(selection.employee, selection.date)]: department }))}
             onClose={() => dialog.current?.close()}
             onCorrect={(shift) => setCorrections((current) => ({ ...current, [shiftKey(selection.employee, selection.date)]: shift }))}
           />

@@ -7,6 +7,7 @@ export const periods = [
 export const departments = [
   { name: "Pavilion Resto (Service)", unit: "Avelis Surabaya", device: "Face ID Surabaya 01" },
   { name: "Pastry", unit: "Avelis Sidoarjo", device: "Face ID Sidoarjo 01" },
+  { name: "Engineering", unit: "Avelis Surabaya", device: "Face ID Surabaya 01" },
 ];
 
 const names = [
@@ -18,9 +19,10 @@ const names = [
 ];
 const shiftCounts = [9, 7, 9, 7, 7, 7, 6, 6, 6, 6, 6, 6, 6, 8, 8, 8, 7, 7, 7, 7, 7, 7, 7];
 
-export type Employee = { nip: string; name: string; department: typeof departments[number] };
+export type Department = typeof departments[number];
+export type Employee = { nip: string; name: string; department: Department };
 export type Shift = { start: string; end: string | null };
-export type EmployeeRow = { employee: Employee; shifts: Record<string, Shift> };
+export type EmployeeRow = { employee: Employee; shifts: Record<string, Shift & { department: Department }> };
 export type Selection = { employee: Employee; date: string; scan: Shift };
 export type Period = typeof periods[number];
 
@@ -50,6 +52,7 @@ export function rowsFor(period: Period, dates: string[]): EmployeeRow[] {
       shifts[date] = {
         start: `08:${String(minute).padStart(2, "0")}:15`,
         end: incomplete ? null : `17:${String(minute + 1).padStart(2, "0")}:11`,
+        department: employee.department,
       };
     }
     return { employee, shifts };

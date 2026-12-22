@@ -1,20 +1,32 @@
-import { CalendarDays, Check, Clock, FileText, LogIn, LogOut, Pencil, UserRound, X } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, Clock, FileText, LogIn, LogOut, Pencil, UserRound, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { duration, fullDate, type Selection, type Shift } from "./recap-data";
+import { departments, duration, fullDate, type Department, type Selection, type Shift } from "./recap-data";
 import styles from "./attendance-recap.module.css";
 
 type AttendanceDetailProps = {
   selection: Selection;
   shift: Shift;
   corrected: boolean;
+  department: Department;
+  onChangeDepartment: (department: Department) => void;
   onCorrect: (shift: Shift) => void;
   onClose: () => void;
 };
 
-export function AttendanceDetail({ selection, shift, corrected, onCorrect, onClose }: AttendanceDetailProps) {
+export function AttendanceDetail({ selection, shift, corrected, department, onChangeDepartment, onCorrect, onClose }: AttendanceDetailProps) {
   const { employee, date, scan } = selection;
   const [editing, setEditing] = useState(false);
+  const [editingDepartment, setEditingDepartment] = useState(false);
   const [error, setError] = useState("");
+
+  function saveDepartment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = new FormData(event.currentTarget).get("department");
+    const nextDepartment = departments.find((item) => item.name === name);
+    if (!nextDepartment) return;
+    onChangeDepartment(nextDepartment);
+    setEditingDepartment(false);
+  }
 
   function saveCorrection(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -49,8 +61,17 @@ export function AttendanceDetail({ selection, shift, corrected, onCorrect, onClo
             <h3>{employee.name}</h3>
             <dl>
               <div><dt>NIP</dt><dd>{employee.nip}</dd></div>
-              <div><dt>Bagian</dt><dd>{employee.department.name}</dd></div>
-              <div><dt>Unit kerja</dt><dd>{employee.department.unit}</dd></div>
+              <div>
+                <dt>Bagian</dt>
+                <dd className={styles.departmentValue}>
+                  <span>{department.name}</span>
+                  <button type="button" className={styles.changeDepartment} aria-label="Ubah departemen" aria-expanded={editingDepartment} onClick={() => setEditingDepartment((current) => !current)}>
+                    <Pencil size={14} aria-hidden="true" /> Ubah
+                  </button>
+                </dd>
+              </div>
+              <div><dt>Unit kerja</dt><dd>{department.unit}</dd></div>
+              {department.name !== employee.department.name && <div><dt>Bagian asal</dt><dd>{employee.department.name}</dd></div>}
             </dl>
           </div>
         </section>
@@ -62,6 +83,26 @@ export function AttendanceDetail({ selection, shift, corrected, onCorrect, onClo
             {corrected ? "Dikoreksi" : shift.end ? "Terverifikasi" : "Perlu koreksi"}
           </span>
         </div>
+
+        {editingDepartment && (
+          <form className={styles.correction} onSubmit={saveDepartment}>
+            <h3>Ubah Departemen</h3>
+            <label>
+              Departemen aktual
+              <span className={styles.inputWrap}>
+                <select name="department" defaultValue={department.name} required>
+                  {departments.map((item) => <option key={item.name} value={item.name}>{item.name} — {item.unit}</option>)}
+                </select>
+                <ChevronDown aria-hidden="true" />
+              </span>
+            </label>
+            <p className={styles.departmentHint}>Berlaku untuk {fullDate.format(new Date(date))}.</p>
+            <div className={styles.correctionActions}>
+              <button type="button" className={styles.secondary} onClick={() => setEditingDepartment(false)}>Batal</button>
+              <button type="submit" className={styles.primary}>Simpan Departemen</button>
+            </div>
+          </form>
+        )}
 
         <dl className={styles.timeCards}>
           <div><LogIn className={styles.scanIn} aria-hidden="true" /><dt>Jam Masuk</dt><dd>{shift.start}</dd></div>

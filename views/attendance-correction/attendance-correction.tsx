@@ -15,7 +15,7 @@ const statuses = [
   { id: "pending", icon: Clock, tone: "blue" },
   { id: "completed", icon: CircleCheck, tone: "green" },
 ] as const;
-const unitOptions = departments.map(({ unit }) => ({ value: unit, label: unit }));
+const unitOptions = [...new Set(departments.map(({ unit }) => unit))].map((unit) => ({ value: unit, label: unit }));
 const departmentOptions = departments.map(({ name }) => ({ value: name, label: name }));
 const statusFilters = statuses.map(({ id }) => ({ value: id, label: statusLabels[id] }));
 
