@@ -19,7 +19,7 @@ async function PeriodContent() {
       name: true,
       startDate: true,
       endDate: true,
-      _count: { select: { imports: true } },
+      _count: { select: { imports: true, attendances: true } },
     },
     orderBy: [{ startDate: "desc" }, { endDate: "desc" }],
   });
@@ -31,6 +31,7 @@ async function PeriodContent() {
     endDate: period.endDate.toISOString().slice(0, 10),
     dayCount: (period.endDate.getTime() - period.startDate.getTime()) / 86_400_000 + 1,
     importCount: period._count.imports,
+    attendanceCount: period._count.attendances,
   }))} />;
 }
 
