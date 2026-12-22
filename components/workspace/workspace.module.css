@@ -92,7 +92,6 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 1.35rem 0.8rem 1.25rem;
-  scrollbar-width: thin;
 }
 
 .navGroup + .navGroup {

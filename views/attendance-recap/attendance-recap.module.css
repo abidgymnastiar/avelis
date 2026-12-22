@@ -164,7 +164,7 @@
 .group summary svg { flex: none; width: 1rem; color: var(--primary); }
 .group[open] summary svg { rotate: 90deg; }
 
-.tableScroll { overflow-x: auto; margin: 0.7rem 0.75rem 0; scrollbar-color: #aabfdf #ecf2fa; }
+.tableScroll { overflow-x: auto; margin: 0.7rem 0.75rem 0; padding-bottom: 0.4rem; }
 .recapTable, .scans table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.82rem; }
 .recapTable th, .recapTable td { padding: 0.43rem 0.34rem; text-align: center; white-space: nowrap; }
 .recapTable :is(th, td):nth-child(-n + 3) { text-align: left; padding-inline: 0.65rem; }
