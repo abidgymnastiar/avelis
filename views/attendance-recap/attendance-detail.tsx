@@ -1,4 +1,4 @@
-import { CalendarDays, Check, ChevronDown, Clock, FileText, LogIn, LogOut, Pencil, UserRound, X } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, Clock, FileText, IdCard, LogIn, LogOut, Pencil, UserRound, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { duration, formatScan, formatTime, fullDate, localDateTime, type RecapChange, type RecapDepartment, type RecapEmployee, type RecapShift } from "./recap-data";
 import styles from "./attendance-recap.module.css";
@@ -12,41 +12,62 @@ type AttendanceDetailProps = {
   onClose: () => void;
 };
 
+function timeValue(value: FormDataEntryValue | null) {
+  const time = String(value ?? "");
+  return time.length === 5 ? `${time}:00` : time;
+}
+
 export function AttendanceDetail({ employee, date, shift, departments, onSave, onClose }: AttendanceDetailProps) {
-  const [editing, setEditing] = useState<"department" | "time" | null>(null);
+  const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const { department, sourceDepartment } = shift;
+  const initialStart = shift.start ? formatTime(shift.start) : "";
+  const initialEnd = shift.end ? formatTime(shift.end) : "";
   const endDate = shift.end ? localDateTime(shift.end).slice(0, 10) : date;
+  const differentDepartment = department.id !== sourceDepartment.id;
 
-  function edit(target: typeof editing) {
-    setEditing(target);
+  function edit(value: boolean) {
+    setEditing(value);
     setError("");
   }
 
-  async function save(change: RecapChange) {
+  async function saveCorrection(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+
+    const values = new FormData(event.currentTarget);
+    const departmentId = String(values.get("department") ?? "");
+    const start = timeValue(values.get("start"));
+    const end = timeValue(values.get("end"));
+    const nextEndDate = String(values.get("endDate") ?? "");
+    const departmentChanged = departmentId !== department.id;
+    const timeChanged = start !== initialStart || end !== initialEnd || nextEndDate !== endDate;
+    const confirmsCorrection = !departmentChanged && shift.needsCorrection && start && end;
+
+    if ((timeChanged || confirmsCorrection) && (!start || !end || !nextEndDate)) {
+      setError("Lengkapi jam masuk, jam keluar, dan tanggal keluar untuk koreksi waktu.");
+      return;
+    }
+    if (!departmentChanged && !timeChanged && !confirmsCorrection) {
+      edit(false);
+      return;
+    }
+
+    const change: RecapChange = { action: "edit" };
+    if (departmentChanged) change.departmentId = departmentId;
+    if (timeChanged || confirmsCorrection) change.correction = { start, end, endDate: nextEndDate };
+
     setSaving(true);
     setError("");
     try {
       await onSave(change);
-      edit(null);
+      edit(false);
     } catch (error) {
       setError(error instanceof Error ? error.message : "Perubahan gagal disimpan.");
     } finally {
       setSaving(false);
     }
-  }
-
-  function saveDepartment(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const departmentId = new FormData(event.currentTarget).get("department");
-    if (typeof departmentId === "string") void save({ action: "department", departmentId });
-  }
-
-  function saveCorrection(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    void save({ action: "correction", start: String(values.get("start")), endDate: String(values.get("endDate")), end: String(values.get("end")) });
   }
 
   return (
@@ -65,18 +86,7 @@ export function AttendanceDetail({ employee, date, shift, departments, onSave, o
           <div>
             <h3>{employee.name}</h3>
             <dl>
-              <div><dt>NIP</dt><dd>{employee.nip}</dd></div>
-              <div>
-                <dt>Bagian</dt>
-                <dd className={styles.departmentValue}>
-                  <span>{department.name}</span>
-                  <button type="button" className={styles.changeDepartment} aria-label="Ubah departemen" aria-expanded={editing === "department"} disabled={saving} onClick={() => edit(editing === "department" ? null : "department")}>
-                    <Pencil size={14} aria-hidden="true" /> Ubah
-                  </button>
-                </dd>
-              </div>
-              <div><dt>Unit kerja</dt><dd>{department.unit}</dd></div>
-              {department.id !== sourceDepartment.id && <div><dt>Bagian asal</dt><dd>{sourceDepartment.name}</dd></div>}
+              <div><dt><IdCard aria-hidden="true" /> NIP</dt><dd>{employee.nip}</dd></div>
             </dl>
           </div>
         </section>
@@ -89,59 +99,65 @@ export function AttendanceDetail({ employee, date, shift, departments, onSave, o
           </span>
         </div>
 
-        {editing === "department" && (
-          <form className={styles.correction} onSubmit={saveDepartment}>
-            <h3>Ubah Departemen</h3>
-            <label>
-              Departemen aktual
-              <span className={styles.inputWrap}>
-                <select name="department" defaultValue={department.id} disabled={saving} required>
-                  {departments.map((item) => <option key={item.id} value={item.id}>{item.name} — {item.unit}</option>)}
-                </select>
-                <ChevronDown aria-hidden="true" />
-              </span>
-            </label>
-            <p className={styles.departmentHint}>Berlaku untuk {fullDate.format(new Date(date))}.</p>
-            {error && <p role="alert" className={styles.error}>{error}</p>}
-            <div className={styles.correctionActions}>
-              <button type="button" className={styles.secondary} disabled={saving} onClick={() => edit(null)}>Batal</button>
-              <button type="submit" className={styles.primary} disabled={saving}>{saving ? "Menyimpan…" : "Simpan Departemen"}</button>
-            </div>
-          </form>
-        )}
-
         <dl className={styles.timeCards}>
           <div><LogIn className={styles.scanIn} aria-hidden="true" /><dt>Jam Masuk</dt><dd>{formatTime(shift.start)}</dd></div>
           <div><LogOut className={styles.scanOut} aria-hidden="true" /><dt>Jam Keluar</dt><dd>{formatTime(shift.end)}</dd>{shift.end && endDate !== date && <small>{fullDate.format(new Date(endDate))}</small>}</div>
           <div><Clock aria-hidden="true" /><dt>Durasi Kerja</dt><dd>{duration(shift.start, shift.end)}</dd></div>
         </dl>
 
-        {editing === "time" && (
-          <form className={styles.correction} onSubmit={saveCorrection}>
-            <h3>Koreksi jam kerja</h3>
-            <div>
-              <label>Jam masuk<input type="time" name="start" step="1" defaultValue={shift.start ? formatTime(shift.start) : ""} disabled={saving} required /></label>
-              <label>Jam keluar<input type="time" name="end" step="1" defaultValue={shift.end ? formatTime(shift.end) : ""} disabled={saving} required /></label>
-            </div>
-            <label>Tanggal keluar<input type="date" name="endDate" min={date} defaultValue={endDate} disabled={saving} required /></label>
-            {error && <p role="alert" className={styles.error}>{error}</p>}
-            <div className={styles.correctionActions}>
-              <button type="button" className={styles.secondary} disabled={saving} onClick={() => edit(null)}>Batal</button>
-              <button type="submit" className={styles.primary} disabled={saving}>{saving ? "Menyimpan…" : "Simpan koreksi"}</button>
-            </div>
+        {editing ? (
+          <form id="attendance-correction-form" className={styles.editForm} onSubmit={saveCorrection}>
+            <section className={styles.correction} aria-labelledby="edit-department-title">
+              <h3 id="edit-department-title">Ubah Departemen</h3>
+              <label>
+                Departemen aktual
+                <span className={styles.inputWrap}>
+                  <select name="department" defaultValue={department.id} disabled={saving} required>
+                    {departments.map((item) => <option key={item.id} value={item.id}>{item.name} — {item.unit}</option>)}
+                  </select>
+                  <ChevronDown aria-hidden="true" />
+                </span>
+              </label>
+              <dl className={styles.originalDepartment}>
+                <dt>Departemen asal</dt><dd>{sourceDepartment.name}</dd>
+              </dl>
+            </section>
+
+            <section className={styles.correction} aria-labelledby="edit-time-title">
+              <h3 id="edit-time-title">Koreksi Jam Kerja</h3>
+              <div className={styles.editTimes}>
+                <label>Jam masuk<input type="time" name="start" step="1" defaultValue={initialStart} disabled={saving} /></label>
+                <label>Jam keluar<input type="time" name="end" step="1" defaultValue={initialEnd} disabled={saving} /></label>
+              </div>
+              <label>Tanggal keluar<input type="date" name="endDate" min={date} defaultValue={endDate} disabled={saving} /></label>
+            </section>
+            {error && <p role="alert" className={styles.formError}>{error}</p>}
           </form>
+        ) : (
+          <>
+            <section className={styles.assignment} aria-labelledby="assignment-title">
+              <h3 id="assignment-title">Departemen Kerja</h3>
+              <table>
+                <thead><tr><th scope="col">Departemen Asal</th><th scope="col">Departemen Aktual</th></tr></thead>
+                <tbody><tr>
+                  <td><strong>{sourceDepartment.name}</strong><small>{sourceDepartment.unit}</small></td>
+                  <td data-changed={differentDepartment}><strong>{department.name}</strong><small>{department.unit}</small></td>
+                </tr></tbody>
+              </table>
+            </section>
+
+            <section className={styles.scans}>
+              <h3>Riwayat Scan Face ID</h3>
+              <table>
+                <thead><tr><th scope="col">No</th><th scope="col">Waktu Scan</th><th scope="col">I/O</th><th scope="col">Mesin</th></tr></thead>
+                <tbody>
+                  {shift.scans.map((scan, index) => <tr key={scan.id}><td>{index + 1}</td><td>{formatScan(scan.scannedAt)}</td><td><span className={styles.badge} data-tone={scan.io === 1 ? "green" : "red"}>{scan.io === 1 ? "Masuk" : "Keluar"}</span></td><td>{scan.device}</td></tr>)}
+                </tbody>
+              </table>
+            </section>
+
+          </>
         )}
-
-        <section className={styles.scans}>
-          <h3>Riwayat Scan Face ID</h3>
-          <table>
-            <thead><tr><th scope="col">No</th><th scope="col">Waktu Scan</th><th scope="col">I/O</th><th scope="col">Mesin</th></tr></thead>
-            <tbody>
-              {shift.scans.map((scan, index) => <tr key={scan.id}><td>{index + 1}</td><td>{formatScan(scan.scannedAt)}</td><td><span className={styles.badge} data-tone={scan.io === 1 ? "green" : "red"}>{scan.io === 1 ? "Masuk" : "Keluar"}</span></td><td>{scan.device}</td></tr>)}
-            </tbody>
-          </table>
-        </section>
-
         <section className={styles.note}>
           <FileText size={20} aria-hidden="true" />
           <div>
@@ -152,8 +168,17 @@ export function AttendanceDetail({ employee, date, shift, departments, onSave, o
       </div>
 
       <footer className={styles.drawerFooter}>
-        <button type="button" className={styles.secondary} onClick={() => edit("time")} disabled={saving || editing === "time"}><Pencil size={17} aria-hidden="true" /> Koreksi Absensi</button>
-        <button type="button" className={styles.primary} onClick={onClose} disabled={saving}>Tutup</button>
+        {editing ? (
+          <>
+            <button type="button" className={styles.secondary} onClick={() => edit(false)} disabled={saving}>Batal</button>
+            <button type="submit" form="attendance-correction-form" className={styles.primary} disabled={saving}>{saving ? "Menyimpan…" : "Simpan Perubahan"}</button>
+          </>
+        ) : (
+          <>
+            <button type="button" className={styles.secondary} onClick={() => edit(true)}><Pencil size={17} aria-hidden="true" /> Koreksi Absensi</button>
+            <button type="button" className={styles.primary} onClick={onClose}>Tutup</button>
+          </>
+        )}
       </footer>
     </>
   );

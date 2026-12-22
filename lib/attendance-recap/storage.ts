@@ -99,23 +99,31 @@ function parseLocalTime(date: string, time: unknown) {
 
 export async function changeAttendance(id: string, input: unknown): Promise<RecapShift> {
   if (!input || typeof input !== "object" || !("action" in input)) throw new RecapError("Perubahan absensi tidak valid.");
+  if (input.action !== "department" && input.action !== "correction" && input.action !== "edit") throw new RecapError("Perubahan absensi tidak valid.");
   const attendance = await prisma.attendance.findUnique({ where: { id, active: true }, select: { workDate: true, departmentId: true } });
   if (!attendance) throw new RecapError("Data absensi tidak ditemukan.", 404);
-  let data: Prisma.AttendanceUncheckedUpdateInput;
+  const data: Prisma.AttendanceUncheckedUpdateInput = {};
 
-  if (input.action === "department" && "departmentId" in input && typeof input.departmentId === "string") {
+  if (input.action === "department" || (input.action === "edit" && "departmentId" in input)) {
+    if (!("departmentId" in input) || typeof input.departmentId !== "string") throw new RecapError("Pilih departemen yang valid.");
     const department = await prisma.department.findUnique({ where: { id: input.departmentId }, select: { id: true } });
     if (!department) throw new RecapError("Departemen tidak ditemukan.");
-    data = { departmentOverrideId: department.id === attendance.departmentId ? null : department.id };
-  } else if (input.action === "correction" && "start" in input && "end" in input && "endDate" in input && typeof input.endDate === "string") {
-    const start = parseLocalTime(attendance.workDate.toISOString().slice(0, 10), input.start);
-    const end = parseLocalTime(input.endDate, input.end);
-    if (end <= start) throw new RecapError("Jam keluar harus setelah jam masuk.");
-    data = { correctedCheckIn: start, correctedCheckOut: end };
-  } else {
-    throw new RecapError("Perubahan absensi tidak valid.");
+    data.departmentOverrideId = department.id === attendance.departmentId ? null : department.id;
   }
 
+  if (input.action === "correction" || (input.action === "edit" && "correction" in input)) {
+    const correction = input.action === "correction" ? input : "correction" in input ? input.correction : undefined;
+    if (!correction || typeof correction !== "object" || !("start" in correction) || !("end" in correction) || !("endDate" in correction) || typeof correction.endDate !== "string") {
+      throw new RecapError("Isi tanggal dan jam kerja yang valid.");
+    }
+    const start = parseLocalTime(attendance.workDate.toISOString().slice(0, 10), correction.start);
+    const end = parseLocalTime(correction.endDate, correction.end);
+    if (end <= start) throw new RecapError("Jam keluar harus setelah jam masuk.");
+    data.correctedCheckIn = start;
+    data.correctedCheckOut = end;
+  }
+
+  if (!Object.keys(data).length) throw new RecapError("Tidak ada perubahan absensi.");
   const updated = await prisma.attendance.update({ where: { id, active: true }, data, select: attendanceSelect });
   return serializeShift(updated);
 }

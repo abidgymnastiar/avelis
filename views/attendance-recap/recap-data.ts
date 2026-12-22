@@ -43,7 +43,8 @@ export type RecapData = {
   rows: RecapRow[];
 };
 export type RecapChange = { action: "department"; departmentId: string }
-  | { action: "correction"; start: string; endDate: string; end: string };
+  | { action: "correction"; start: string; endDate: string; end: string }
+  | { action: "edit"; departmentId?: string; correction?: { start: string; endDate: string; end: string } };
 
 export function datesFor(period: AttendancePeriod) {
   const dates: string[] = [];
