@@ -26,13 +26,15 @@ model WorkUnit {
 }
 
 model Department {
-  id         String           @id @default(cuid())
-  name       String
-  sourceName String
-  workUnitId String
-  workUnit   WorkUnit         @relation(fields: [workUnitId], references: [id])
-  employees  Employee[]
-  scans      AttendanceScan[]
+  id                    String           @id @default(cuid())
+  name                  String
+  sourceName            String
+  workUnitId            String
+  workUnit              WorkUnit         @relation(fields: [workUnitId], references: [id])
+  employees             Employee[]
+  scans                 AttendanceScan[]
+  attendances           Attendance[]     @relation("AttendanceDepartment")
+  reassignedAttendances Attendance[]     @relation("AttendanceOverrideDepartment")
 
   @@unique([workUnitId, sourceName])
 }
@@ -45,6 +47,7 @@ model Employee {
   departmentId String
   department   Department       @relation(fields: [departmentId], references: [id])
   scans        AttendanceScan[]
+  attendances  Attendance[]
 
   @@index([departmentId])
 }
@@ -61,11 +64,12 @@ model Device {
 }
 
 model AttendancePeriod {
-  id        String             @id @default(cuid())
-  name      String
-  startDate DateTime           @db.Date
-  endDate   DateTime           @db.Date
-  imports   AttendanceImport[]
+  id          String             @id @default(cuid())
+  name        String
+  startDate   DateTime           @db.Date
+  endDate     DateTime           @db.Date
+  imports     AttendanceImport[]
+  attendances Attendance[]
 
   @@unique([startDate, endDate])
 }
@@ -107,9 +111,43 @@ model AttendanceScan {
   io               Int
   workcode         String?
   rawData          Json
+  attendanceId     String?
+  attendance       Attendance?      @relation("AttendanceScans", fields: [attendanceId], references: [id], onDelete: SetNull)
+  checkIns         Attendance[]     @relation("AttendanceCheckIn")
+  checkOuts        Attendance[]     @relation("AttendanceCheckOut")
 
   @@index([employeeId, scannedAt])
   @@index([departmentId, scannedAt])
   @@index([importId])
   @@index([deviceId])
+  @@index([attendanceId])
+}
+
+model Attendance {
+  id                   String           @id @default(cuid())
+  employeeId           String
+  employee             Employee         @relation(fields: [employeeId], references: [id])
+  periodId             String
+  period               AttendancePeriod @relation(fields: [periodId], references: [id])
+  workDate             DateTime         @db.Date
+  departmentId         String
+  department           Department       @relation("AttendanceDepartment", fields: [departmentId], references: [id])
+  departmentOverrideId String?
+  departmentOverride   Department?      @relation("AttendanceOverrideDepartment", fields: [departmentOverrideId], references: [id])
+  checkInScanId        String?
+  checkInScan          AttendanceScan?  @relation("AttendanceCheckIn", fields: [checkInScanId], references: [id], onDelete: SetNull)
+  checkOutScanId       String?
+  checkOutScan         AttendanceScan?  @relation("AttendanceCheckOut", fields: [checkOutScanId], references: [id], onDelete: SetNull)
+  correctedCheckIn     DateTime?        @db.Timestamptz(3)
+  correctedCheckOut    DateTime?        @db.Timestamptz(3)
+  needsCorrection      Boolean          @default(false)
+  active               Boolean          @default(true)
+  scans                AttendanceScan[] @relation("AttendanceScans")
+
+  @@unique([employeeId, workDate])
+  @@index([periodId, workDate])
+  @@index([departmentId])
+  @@index([departmentOverrideId])
+  @@index([checkInScanId])
+  @@index([checkOutScanId])
 }

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/src/generated/prisma/client";
+import { syncAttendanceForEmployees } from "@/lib/attendance-recap/sync";
 import type { AttendancePeriod, ImportHistory, ImportRecord } from "@/views/attendance-import/import-files";
 import { ImportError, previewData, type ParsedImport, type ParsedScan } from "./parse-file";
 
@@ -199,6 +200,8 @@ export async function persistImport(form: FormData, file: File, content: Uint8Ar
       importedRows += result.count;
     }
     if (!importedRows) throw new ImportError("Semua scan valid sudah pernah diimpor.", 409);
+
+    await syncAttendanceForEmployees(tx, [...employeeIds.values()]);
 
     return tx.attendanceImport.update({
       where: { id: record.id },

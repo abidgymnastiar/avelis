@@ -3,23 +3,26 @@
 import Link from "next/link";
 import { CalendarCheck, CalendarDays, ChevronDown, ChevronRight, Download, Info, Search, TriangleAlert, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { formatPeriodRange } from "@/views/attendance-import/import-files";
 import { AttendanceDetail } from "./attendance-detail";
-import {
-  datesFor, departments, fullDate, periods, rowsFor, shiftKey, summarize,
-  type Department, type EmployeeRow, type Selection, type Shift,
-} from "./recap-data";
+import { datesFor, fullDate, loadRecap, monthFormat, summarize, updateRecapShift, type RecapChange, type RecapData, type RecapRow, type RecapShift } from "./recap-data";
 import styles from "./attendance-recap.module.css";
 
-const units = [...new Set(departments.map(({ unit }) => unit))];
+function filterShifts(rows: RecapRow[], matches: (shift: RecapShift) => boolean) {
+  return rows.map(({ employee, shifts }) => ({
+    employee,
+    shifts: Object.fromEntries(Object.entries(shifts).filter(([, shift]) => matches(shift))),
+  })).filter(({ shifts }) => Object.keys(shifts).length > 0);
+}
 
-function ShiftTable({
-  rows, dates, label, onSelect,
-}: {
-  rows: EmployeeRow[];
+function ShiftTable({ rows, countedRows, dates, label, onSelect }: {
+  rows: RecapRow[];
+  countedRows: RecapRow[];
   dates: string[];
   label: string;
-  onSelect: (row: EmployeeRow, date: string) => void;
+  onSelect: (row: RecapRow, date: string) => void;
 }) {
+  const countedByEmployee = new Map(countedRows.map((row) => [row.employee.id, row.shifts]));
   return (
     <>
       <div className={styles.tableScroll} role="region" aria-label={label} tabIndex={0}>
@@ -27,131 +30,188 @@ function ShiftTable({
           <thead>
             <tr>
               <th scope="col">No</th><th scope="col">NIP</th><th scope="col">Nama</th>
-              {dates.map((date) => <th key={date} scope="col" aria-label={fullDate.format(new Date(date))}>{Number(date.slice(-2))}</th>)}
+              {dates.map((date) => <th key={date} scope="col" aria-label={fullDate.format(new Date(date))}><span className={styles.dayHeading}>{Number(date.slice(-2))}<small>{monthFormat.format(new Date(date))}</small></span></th>)}
               <th scope="col">Total Shift</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, index) => (
-              <tr key={row.employee.nip}>
-                <td>{index + 1}</td><td>{row.employee.nip}</td><th scope="row">{row.employee.name}</th>
-                {dates.map((date) => {
-                  const shift = row.shifts[date];
-                  return (
-                    <td key={date}>
-                      {shift ? (
-                        <button
-                          type="button"
-                          className={styles.shift}
-                          data-tone={shift.end ? "green" : "amber"}
-                          aria-haspopup="dialog"
-                          title={shift.department.name}
-                          aria-label={`${row.employee.name}, ${fullDate.format(new Date(date))}${shift.end ? "" : ", perlu koreksi"}`}
-                          onClick={() => onSelect(row, date)}
-                        >1</button>
-                      ) : <span className={styles.noShift}>–</span>}
-                    </td>
-                  );
-                })}
-                <td><strong>{Object.keys(row.shifts).length}</strong></td>
-              </tr>
-            ))}
+            {rows.map((row, index) => {
+              const countedShifts = countedByEmployee.get(row.employee.id) ?? {};
+              const count = Object.keys(countedShifts).length;
+              return (
+                <tr key={row.employee.id}>
+                  <td>{index + 1}</td><td>{row.employee.nip}</td><th scope="row">{row.employee.name}</th>
+                  {dates.map((date) => {
+                    const shift = row.shifts[date];
+                    const reference = Boolean(shift && !countedShifts[date]);
+                    const isTransferred = shift && shift.department.id !== shift.sourceDepartment.id;
+                    const placement = reference ? `Bekerja di ${shift?.department.name}`
+                      : isTransferred ? `${shift.department.name} · Asal ${shift.sourceDepartment.name}` : shift?.department.name;
+                    return (
+                      <td key={date}>
+                        {shift ? (
+                          <button
+                            type="button"
+                            className={styles.shift}
+                            data-tone={reference ? "violet" : shift.needsCorrection ? "amber" : "green"}
+                            data-reference-correction={reference && shift.needsCorrection}
+                            aria-haspopup="dialog"
+                            title={placement}
+                            aria-label={`${row.employee.name}, ${fullDate.format(new Date(date))}${reference ? `, ${placement}` : ""}${shift.needsCorrection ? ", perlu koreksi" : ""}`}
+                            onClick={() => onSelect(row, date)}
+                          >1</button>
+                        ) : <span className={styles.noShift}>–</span>}
+                      </td>
+                    );
+                  })}
+                  <td><strong>{count}</strong></td>
+                </tr>
+              );
+            })}
           </tbody>
           <tfoot>
             <tr>
               <th scope="row" colSpan={3}>Total Shift Per Hari</th>
-              {dates.map((date) => <td key={date}>{rows.filter(({ shifts }) => shifts[date]).length}</td>)}
-              <td>{summarize(rows).shifts}</td>
+              {dates.map((date) => <td key={date}>{countedRows.filter(({ shifts }) => shifts[date]).length}</td>)}
+              <td>{summarize(countedRows).shifts}</td>
             </tr>
           </tfoot>
         </table>
       </div>
-      <p className={styles.legend}><Info size={16} aria-hidden="true" /><span><strong>1</strong> Satu shift kerja <span aria-hidden="true">·</span> <strong>–</strong> Tidak ada shift <span aria-hidden="true">·</span> <span className={styles.correctionDot} /> Perlu koreksi</span></p>
+      <p className={styles.legend}><Info size={16} aria-hidden="true" /><span><strong>1</strong> Satu shift kerja <span aria-hidden="true">·</span> <strong>–</strong> Tidak ada shift <span aria-hidden="true">·</span> <span className={styles.correctionDot} /> Perlu koreksi <span aria-hidden="true">·</span> <span className={styles.transferLegend}>1</span> Bekerja di departemen lain (total sesuai departemen aktual)</span></p>
     </>
   );
 }
 
+function sheetName(name: string, used: Set<string>) {
+  const base = name.replace(/[\\/?*\[\]:]/g, " ").replace(/^'+|'+$/g, "").trim() || "Absensi";
+  let label = base.slice(0, 31);
+  let index = 2;
+  while (used.has(label.toLowerCase())) {
+    const suffix = ` (${index++})`;
+    label = `${base.slice(0, 31 - suffix.length)}${suffix}`;
+  }
+  used.add(label.toLowerCase());
+  return label;
+}
+
 export function AttendanceRecap() {
-  const [periodIndex, setPeriodIndex] = useState(0);
+  const [data, setData] = useState<RecapData>();
+  const [periodId, setPeriodId] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [reload, setReload] = useState(0);
   const [unit, setUnit] = useState("");
   const [department, setDepartment] = useState("");
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<"department" | "employee">("department");
-  const [selection, setSelection] = useState<Selection | null>(null);
-  const [corrections, setCorrections] = useState<Record<string, Shift>>({});
-  const [departmentChanges, setDepartmentChanges] = useState<Record<string, Department>>({});
+  const [selection, setSelection] = useState<{ employeeId: string; date: string } | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
 
-  const period = periods[periodIndex];
-  const dates = datesFor(period);
-  const sourceRows = rowsFor(period, dates);
+  useEffect(() => {
+    const controller = new AbortController();
+    loadRecap(periodId, controller.signal).then((result) => {
+      if (!controller.signal.aborted) {
+        setData(result);
+        setLoadError("");
+      }
+    }).catch((error) => {
+      if (!controller.signal.aborted) setLoadError(error instanceof Error ? error.message : "Rekap absensi gagal dimuat.");
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [periodId, reload]);
+
+  const period = data?.period;
+  const dates = period ? datesFor(period) : [];
+  const sourceRows = data?.rows ?? [];
+  const departments = data?.departments ?? [];
+  const units = [...new Map(departments.map((item) => [item.unitId, item.unit])).entries()];
   const search = query.trim().toLowerCase();
-  const availableDepartments = departments.filter((item) => !unit || item.unit === unit);
-  const rows = sourceRows.filter(({ employee }) =>
-    employee.nip.includes(search) || employee.name.toLowerCase().includes(search),
-  ).map(({ employee, shifts }) => {
-    const dailyShifts = Object.entries(shifts).map(([date, shift]) => {
-      const key = shiftKey(employee, date);
-      return [date, {
-        ...shift,
-        ...corrections[key],
-        department: departmentChanges[key] ?? shift.department,
-      }] as const;
-    }).filter(([, shift]) =>
-      (!unit || shift.department.unit === unit) &&
-      (!department || shift.department.name === department),
-    );
-    return { employee, shifts: Object.fromEntries(dailyShifts) };
-  }).filter(({ shifts }) => Object.keys(shifts).length > 0);
+  const availableDepartments = departments.filter((item) => !unit || item.unitId === unit);
+  const searchedRows = sourceRows.filter(({ employee }) =>
+    employee.nip.toLowerCase().includes(search) || employee.name.toLowerCase().includes(search),
+  );
+  const matchesFilter = (item: RecapShift["department"]) => (!unit || item.unitId === unit) && (!department || item.id === department);
+  const rows = filterShifts(searchedRows, (shift) => matchesFilter(shift.department));
+  const visibleRows = filterShifts(searchedRows, (shift) => matchesFilter(shift.department) || matchesFilter(shift.sourceDepartment));
   const totals = summarize(rows);
-  const groups = availableDepartments.map((item) => ({
-    name: item.name,
-    rows: rows.map(({ employee, shifts }) => ({
-      employee: { ...employee, department: item },
-      shifts: Object.fromEntries(Object.entries(shifts).filter(([, shift]) => shift.department.name === item.name)),
-    })).filter(({ shifts }) => Object.keys(shifts).length > 0),
-  })).filter((group) => group.rows.length);
-  const selectedKey = selection && shiftKey(selection.employee, selection.date);
-  const selectedCorrection = selectedKey ? corrections[selectedKey] : undefined;
+  const groups = availableDepartments.filter((item) => !department || item.id === department).map((item) => {
+    const groupRows = filterShifts(searchedRows, (shift) => shift.department.id === item.id || shift.sourceDepartment.id === item.id);
+    const countedRows = filterShifts(groupRows, (shift) => shift.department.id === item.id).map((row) => ({
+      ...row, employee: { ...row.employee, department: item },
+    }));
+    return {
+      id: item.id,
+      label: departments.some((other) => other.id !== item.id && other.name === item.name) ? `${item.name} — ${item.unit}` : item.name,
+      rows: groupRows,
+      countedRows,
+    };
+  }).filter((group) => group.rows.length);
+  const selectedEmployee = selection && sourceRows.find(({ employee }) => employee.id === selection.employeeId);
+  const selectedShift = selection && selectedEmployee && selectedEmployee.shifts[selection.date];
 
   useEffect(() => {
     if (selection && !dialog.current?.open) dialog.current?.showModal();
   }, [selection]);
 
-  function openDetail(row: EmployeeRow, date: string) {
-    const source = sourceRows.find(({ employee }) => employee.nip === row.employee.nip);
-    const scan = source?.shifts[date];
-    if (source && scan) setSelection({ employee: source.employee, date, scan });
+  function changePeriod(id: string) {
+    setPeriodId(id);
+    setLoading(true);
+    setLoadError("");
+    setUnit("");
+    setDepartment("");
+  }
+
+  function retry() {
+    setLoading(true);
+    setLoadError("");
+    setReload((current) => current + 1);
+  }
+
+  async function saveShift(change: RecapChange) {
+    if (!selection || !selectedShift) return;
+    const { employeeId, date } = selection;
+    const updated = await updateRecapShift(selectedShift.id, change);
+    setData((current) => current && ({
+      ...current,
+      rows: current.rows.map((row) => row.employee.id === employeeId && row.shifts[date]?.id === updated.id
+        ? { ...row, shifts: { ...row.shifts, [date]: updated } }
+        : row),
+    }));
   }
 
   async function exportExcel() {
+    if (!period) return;
     setExporting(true);
     setExportError(false);
     try {
       const { utils, writeFile } = await import("xlsx");
       const workbook = utils.book_new();
       const employeeRows = rows.flatMap(({ employee }) => groups.flatMap((group) =>
-        group.rows.filter((row) => row.employee.nip === employee.nip),
+        group.countedRows.filter((row) => row.employee.id === employee.id),
       ));
-      const sheets = mode === "department" ? groups : [{ name: "Per Karyawan", rows: employeeRows }];
+      const sheets = mode === "department" ? groups.filter((group) => group.countedRows.length).map(({ label, countedRows }) => ({ name: label, rows: countedRows })) : [{ name: "Per Karyawan", rows: employeeRows }];
+      const used = new Set<string>();
       for (const sheet of sheets) {
         const records = sheet.rows.map(({ employee, shifts }) => [
           employee.nip, employee.name, employee.department.unit, employee.department.name,
           ...dates.map((date) => shifts[date] ? 1 : 0),
           Object.keys(shifts).length,
-          Object.values(shifts).filter((shift) => !shift.end).length,
+          Object.values(shifts).filter((shift) => shift.needsCorrection).length,
         ]);
-        const data = utils.aoa_to_sheet([
+        const values = utils.aoa_to_sheet([
           ["NIP", "Nama", "Unit Kerja", "Bagian", ...dates, "Total Shift", "Perlu Koreksi"],
           ...records,
           ["", "Total Shift Per Hari", "", "", ...dates.map((date) => sheet.rows.filter(({ shifts }) => shifts[date]).length), summarize(sheet.rows).shifts, summarize(sheet.rows).corrections],
         ]);
-        data["!cols"] = [{ wch: 10 }, { wch: 24 }, { wch: 20 }, { wch: 25 }, ...dates.map(() => ({ wch: 13 })), { wch: 13 }, { wch: 15 }];
-        utils.book_append_sheet(workbook, data, sheet.name);
+        values["!cols"] = [{ wch: 10 }, { wch: 24 }, { wch: 20 }, { wch: 25 }, ...dates.map(() => ({ wch: 13 })), { wch: 13 }, { wch: 15 }];
+        utils.book_append_sheet(workbook, values, sheetName(sheet.name, used));
       }
-      writeFile(workbook, `rekap-absensi-${period.id}.xlsx`);
+      writeFile(workbook, `rekap-absensi-${period.startDate}-${period.endDate}.xlsx`);
     } catch {
       setExportError(true);
     } finally {
@@ -170,9 +230,9 @@ export function AttendanceRecap() {
         <div className={styles.heading}>
           <div>
             <h1>Rekap Absensi</h1>
-            <p>Ringkasan kehadiran karyawan berdasarkan simulasi hasil scan Face ID.</p>
+            <p>Ringkasan kehadiran karyawan berdasarkan hasil scan Face ID per periode.</p>
           </div>
-          <button type="button" className={styles.primary} onClick={exportExcel} disabled={exporting || rows.length === 0}>
+          <button type="button" className={styles.primary} onClick={exportExcel} disabled={loading || Boolean(loadError) || exporting || rows.length === 0}>
             <Download size={19} aria-hidden="true" /> {exporting ? "Menyiapkan Excel…" : "Export Excel"}
           </button>
         </div>
@@ -180,9 +240,9 @@ export function AttendanceRecap() {
       </header>
 
       <div className={styles.filters}>
-        <label>Periode<span className={styles.inputWrap}><CalendarDays aria-hidden="true" /><select value={periodIndex} onChange={(event) => setPeriodIndex(Number(event.target.value))}>{periods.map((item, index) => <option key={item.id} value={index}>{item.label}</option>)}</select><ChevronDown aria-hidden="true" /></span></label>
-        <label>Unit Kerja<span className={styles.inputWrap}><select value={unit} onChange={(event) => { setUnit(event.target.value); setDepartment(""); }}><option value="">Semua Unit Kerja</option>{units.map((item) => <option key={item}>{item}</option>)}</select><ChevronDown aria-hidden="true" /></span></label>
-        <label>Departemen<span className={styles.inputWrap}><select value={department} onChange={(event) => setDepartment(event.target.value)}><option value="">Semua Departemen</option>{availableDepartments.map(({ name }) => <option key={name}>{name}</option>)}</select><ChevronDown aria-hidden="true" /></span></label>
+        <label>Periode<span className={styles.inputWrap}><CalendarDays aria-hidden="true" /><select aria-label="Periode" value={periodId || period?.id || ""} disabled={loading || !data?.periods.length} onChange={(event) => changePeriod(event.target.value)}>{!data?.periods.length && <option value="">Belum ada periode</option>}{data?.periods.map((item) => <option key={item.id} value={item.id}>{item.name} ({formatPeriodRange(item)})</option>)}</select><ChevronDown aria-hidden="true" /></span></label>
+        <label>Unit Kerja<span className={styles.inputWrap}><select aria-label="Unit Kerja" value={unit} onChange={(event) => { setUnit(event.target.value); setDepartment(""); }}><option value="">Semua Unit Kerja</option>{units.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select><ChevronDown aria-hidden="true" /></span></label>
+        <label>Departemen<span className={styles.inputWrap}><select aria-label="Departemen" value={department} onChange={(event) => setDepartment(event.target.value)}><option value="">Semua Departemen</option>{availableDepartments.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select><ChevronDown aria-hidden="true" /></span></label>
         <label>Pencarian<span className={styles.inputWrap}><Search aria-hidden="true" /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cari NIP atau nama karyawan" /></span></label>
       </div>
 
@@ -194,7 +254,7 @@ export function AttendanceRecap() {
         ].map(({ label, value, icon: Icon, tone }) => (
           <div key={label} className={styles.summaryCard} data-tone={tone}>
             <dt><span className={styles.summaryIcon}><Icon aria-hidden="true" /></span>{label}</dt>
-            <dd>{value}</dd>
+            <dd>{loading || loadError ? "—" : value}</dd>
           </div>
         ))}
       </dl>
@@ -204,36 +264,33 @@ export function AttendanceRecap() {
         <button type="button" aria-pressed={mode === "employee"} onClick={() => setMode("employee")}>Rekap Per Karyawan</button>
       </div>
 
-      {rows.length === 0 ? (
+      {loading ? (
+        <div className={styles.empty} role="status"><CalendarDays aria-hidden="true" /><strong>Memuat rekap absensi…</strong></div>
+      ) : loadError ? (
+        <div className={styles.empty} role="alert"><TriangleAlert aria-hidden="true" /><strong>{loadError}</strong><button type="button" className={styles.secondary} onClick={retry}>Coba lagi</button></div>
+      ) : !period ? (
+        <div className={styles.empty}><CalendarDays aria-hidden="true" /><strong>Belum ada periode absensi</strong><p>Import data Face ID untuk memulai rekap.</p><Link className={styles.secondary} href="/attendance-management/import-face-id">Import Data Face ID</Link></div>
+      ) : visibleRows.length === 0 ? (
         <div className={styles.empty}><Search aria-hidden="true" /><strong>Tidak ada data yang cocok</strong><p>Ubah filter atau kata kunci pencarian.</p></div>
       ) : mode === "department" ? (
         <div className={styles.groups}>
           {groups.map((group, index) => (
-            <details className={styles.group} key={group.name} open={index === 0}>
+            <details className={styles.group} key={group.id} open={index === 0}>
               <summary>
-                <span><ChevronRight aria-hidden="true" />{group.name}</span>
-                <span>{group.rows.length} karyawan <span aria-hidden="true">·</span> {summarize(group.rows).shifts} shift</span>
+                <span><ChevronRight aria-hidden="true" />{group.label}</span>
+                <span>{group.rows.length} karyawan <span aria-hidden="true">·</span> {summarize(group.countedRows).shifts} shift</span>
               </summary>
-              <ShiftTable rows={group.rows} dates={dates} label={group.name} onSelect={openDetail} />
+              <ShiftTable rows={group.rows} countedRows={group.countedRows} dates={dates} label={group.label} onSelect={(row, date) => setSelection({ employeeId: row.employee.id, date })} />
             </details>
           ))}
         </div>
       ) : (
-        <div className={styles.group}><ShiftTable rows={rows} dates={dates} label="Rekap per karyawan" onSelect={openDetail} /></div>
+        <div className={styles.group}><ShiftTable rows={visibleRows} countedRows={rows} dates={dates} label="Rekap per karyawan" onSelect={(row, date) => setSelection({ employeeId: row.employee.id, date })} /></div>
       )}
 
       <dialog ref={dialog} className={styles.drawer} aria-labelledby="attendance-detail-title" onClose={() => setSelection(null)}>
-        {selection && (
-          <AttendanceDetail
-            key={selectedKey}
-            selection={selection}
-            shift={selectedCorrection ?? selection.scan}
-            corrected={Boolean(selectedCorrection)}
-            department={departmentChanges[shiftKey(selection.employee, selection.date)] ?? selection.employee.department}
-            onChangeDepartment={(department) => setDepartmentChanges((current) => ({ ...current, [shiftKey(selection.employee, selection.date)]: department }))}
-            onClose={() => dialog.current?.close()}
-            onCorrect={(shift) => setCorrections((current) => ({ ...current, [shiftKey(selection.employee, selection.date)]: shift }))}
-          />
+        {selection && selectedEmployee && selectedShift && (
+          <AttendanceDetail key={selectedShift.id} employee={selectedEmployee.employee} date={selection.date} shift={selectedShift} departments={departments} onClose={() => dialog.current?.close()} onSave={saveShift} />
         )}
       </dialog>
     </div>
