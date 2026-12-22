@@ -20,8 +20,18 @@ const nextConfig: NextConfig = {
         permanent: true,
       },
       {
-        source: "/modul/:slug(unit-kerja|shift-kerja)",
-        destination: "/master-data/:slug",
+        source: "/master-data/unit-kerja",
+        destination: "/master-data/periode",
+        permanent: true,
+      },
+      {
+        source: "/modul/unit-kerja",
+        destination: "/master-data/periode",
+        permanent: true,
+      },
+      {
+        source: "/modul/shift-kerja",
+        destination: "/master-data/shift-kerja",
         permanent: true,
       },
       ...["/modul", "/manajemen-absensi", "/attendance-management"].flatMap((path) => [

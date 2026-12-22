@@ -1,6 +1,6 @@
 import {
-  CalendarDays, ChartNoAxesColumnIncreasing, CirclePlay, ClipboardList, Clock,
-  FileText, History, House, Layers3, Settings, SquarePen, Upload, Users, Wallet,
+  CalendarDays, CalendarRange, ChartNoAxesColumnIncreasing, CirclePlay, ClipboardList, Clock,
+  FileText, History, House, Settings, SquarePen, Upload, Users, Wallet,
   type LucideIcon,
 } from "lucide-react";
 
@@ -28,7 +28,7 @@ export const navigation: { label: string; items: NavigationItem[] }[] = [
     label: "Master Data",
     items: [
       moduleLink("master-data", "employees", "Data Karyawan", Users),
-      moduleLink("master-data", "unit-kerja", "Unit Kerja", Layers3),
+      moduleLink("master-data", "periode", "Master Periode", CalendarRange),
       moduleLink("master-data", "shift-kerja", "Shift Kerja", CalendarDays),
     ],
   },

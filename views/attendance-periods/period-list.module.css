@@ -1,0 +1,50 @@
+.page {
+  display: grid;
+  width: min(100%, 110rem);
+  min-width: 0;
+  gap: 1.1rem;
+  margin-inline: auto;
+  padding: clamp(1.15rem, 2vw, 2rem) clamp(0.85rem, 2.2vw, 2.4rem) 2rem;
+}
+
+.pageHeading h1 {
+  font-size: clamp(1.4rem, 1.9vw, 1.85rem);
+  font-weight: 600;
+  line-height: 1.14;
+}
+
+.pageHeading p {
+  margin-top: 0.45rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.loading {
+  padding: 1rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.primary {
+  display: inline-flex;
+  min-height: 2.35rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.75rem;
+  border-radius: 0.6rem;
+  background: #165dd2;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.primary:hover {
+  background: #124ba9;
+}
+
+.primary svg {
+  width: 1rem;
+  height: 1rem;
+}
