@@ -1,13 +1,13 @@
 "use client";
 
-import { useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ChevronRight, CircleCheck, Download, Eye, FileSpreadsheet, FolderOpen, Upload, X } from "lucide-react";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import illustration from "@/public/attendance/face-id-upload.webp";
 import { ImportPreviewDialog } from "./import-preview-dialog";
-import { acceptedFileTypes, confirmPreview, downloadRecord, formatPeriodRange, maxFileSize, previewFile, sampleImports, type AttendancePeriod, type ImportPreview, type ImportRecord } from "./import-files";
+import { acceptedFileTypes, downloadRecord, formatPeriodRange, loadImportHistory, maxFileSize, previewFile, saveImport, type AttendancePeriod, type ImportPreview, type ImportRecord } from "./import-files";
 import styles from "./attendance-import.module.css";
 
 const dateFormat = new Intl.DateTimeFormat("id-ID", {
@@ -47,9 +47,15 @@ const columns: DataTableColumn<ImportRecord>[] = [
 type Notice = { kind: "success" | "error"; text: string };
 
 export function AttendanceImport() {
-  const [history, setHistory] = useState(sampleImports);
+  const [history, setHistory] = useState<ImportRecord[]>([]);
+  const [periods, setPeriods] = useState<AttendancePeriod[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState("");
+  const [historyRequest, setHistoryRequest] = useState(0);
   const [notice, setNotice] = useState<Notice>();
   const [pending, setPending] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [importError, setImportError] = useState("");
   const [dragging, setDragging] = useState(false);
   const [draft, setDraft] = useState<ImportPreview>();
   const [details, setDetails] = useState<ImportRecord>();
@@ -57,12 +63,31 @@ export function AttendanceImport() {
   const dialog = useRef<HTMLDialogElement>(null);
   const processing = useRef(false);
   const dragDepth = useRef(0);
-  const nextId = useRef(1);
-  const periods = Array.from(new Map(history.map(({ period }) => [period.id, period])).values());
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadImportHistory(controller.signal).then(({ records, periods }) => {
+      setHistory(records);
+      setPeriods(periods);
+      setHistoryError("");
+    }).catch((error) => {
+      if (!controller.signal.aborted) setHistoryError(error instanceof Error ? error.message : "Riwayat import gagal dimuat.");
+    }).finally(() => {
+      if (!controller.signal.aborted) setHistoryLoading(false);
+    });
+    return () => controller.abort();
+  }, [historyRequest]);
+
+  function retryHistory() {
+    setHistoryLoading(true);
+    setHistoryError("");
+    setHistoryRequest((current) => current + 1);
+  }
 
   async function reviewFiles(files: FileList) {
-    if (processing.current || draft || files.length === 0) return;
+    if (processing.current || historyLoading || historyError || draft || files.length === 0) return;
     setNotice(undefined);
+    setImportError("");
 
     if (files.length > 1) {
       setNotice({ kind: "error", text: "Pilih satu file untuk setiap impor." });
@@ -84,25 +109,33 @@ export function AttendanceImport() {
     setPending(true);
     try {
       const preview = await previewFile(file);
-      if (!preview) {
-        setNotice({ kind: "error", text: "File perlu berisi satu baris judul dan setidaknya satu baris data." });
-        return;
-      }
       setDraft(preview);
-    } catch {
-      setNotice({ kind: "error", text: "File gagal dibaca. Periksa format dan isi file, lalu coba lagi." });
+    } catch (error) {
+      setNotice({ kind: "error", text: error instanceof Error ? error.message : "File gagal dibaca. Periksa format dan isi file, lalu coba lagi." });
     } finally {
       processing.current = false;
       setPending(false);
     }
   }
 
-  function importReviewedFile(period: AttendancePeriod) {
-    if (!draft || draft.validCount === 0) return;
-    const record = confirmPreview(draft, `file-${nextId.current++}`, period);
-    setHistory((current) => [record, ...current]);
-    setDraft(undefined);
-    setNotice({ kind: "success", text: `${numberFormat.format(record.count)} baris dari ${record.name} ditambahkan ke periode ${period.name} dalam riwayat sesi.` });
+  async function importReviewedFile(period: AttendancePeriod) {
+    if (!draft || draft.validCount === 0 || processing.current) return;
+    processing.current = true;
+    setSaving(true);
+    setImportError("");
+    try {
+      const record = await saveImport(draft, period);
+      setHistory((current) => [record, ...current]);
+      setPeriods((current) => [record.period, ...current.filter((item) => item.id !== record.period.id)]);
+      setDraft(undefined);
+      const skipped = record.duplicateCount + record.invalidCount;
+      setNotice({ kind: "success", text: `${numberFormat.format(record.count)} baris dari ${record.name} berhasil disimpan ke periode ${record.period.name}.${skipped ? ` ${numberFormat.format(record.duplicateCount)} duplikat dan ${numberFormat.format(record.invalidCount)} baris bermasalah dilewati.` : ""}` });
+    } catch (error) {
+      setImportError(error instanceof Error ? error.message : "Data gagal disimpan. Silakan coba lagi.");
+    } finally {
+      processing.current = false;
+      setSaving(false);
+    }
   }
 
   function handleDragEnter(event: DragEvent<HTMLDivElement>) {
@@ -188,7 +221,7 @@ export function AttendanceImport() {
             type="button"
             className={styles.primary}
             aria-describedby="upload-constraints"
-            disabled={pending}
+            disabled={pending || historyLoading || Boolean(historyError)}
             onClick={() => fileInput.current?.click()}
           >
             <FolderOpen aria-hidden="true" />
@@ -210,13 +243,15 @@ export function AttendanceImport() {
       <section className={styles.history} aria-labelledby="history-title">
         <div className={styles.historyHeading}>
           <h2 id="history-title">Riwayat Import</h2>
-          <p>Berisi data contoh dan hasil impor selama halaman ini terbuka.</p>
+          <p>Riwayat file absensi yang telah disimpan berdasarkan periode.</p>
         </div>
+        {historyError && <div className={styles.notice} data-kind="error" role="alert">{historyError} <button type="button" className={styles.retryHistory} onClick={retryHistory}>Coba lagi</button></div>}
         <DataTable
           label="Riwayat Import"
           rows={history}
           columns={columns}
           getRowId={({ id }) => id}
+          emptyMessage={historyLoading ? "Memuat riwayat import…" : "Belum ada file yang diimpor."}
           rowAction={(record) => (
             <div className={styles.actions}>
               <button className={styles.iconButton} type="button" aria-label={`Unduh ${record.name}`} onClick={() => void download(record)}>
@@ -230,7 +265,7 @@ export function AttendanceImport() {
         />
       </section>
 
-      {draft && <ImportPreviewDialog preview={draft} periods={periods} onCancel={() => setDraft(undefined)} onImport={importReviewedFile} />}
+      {draft && <ImportPreviewDialog preview={draft} periods={periods} saving={saving} error={importError} onCancel={() => setDraft(undefined)} onImport={importReviewedFile} />}
 
       <dialog className={styles.dialog} ref={dialog} aria-labelledby="preview-title">
         <div className={styles.dialogHeading}>
@@ -246,6 +281,9 @@ export function AttendanceImport() {
               <div><dt>Lembar</dt><dd>{details.sheet}</dd></div>
               <div><dt>Jumlah Data</dt><dd>{numberFormat.format(details.count)} baris</dd></div>
               <div><dt>Periode Absensi</dt><dd>{details.period.name} ({formatPeriodRange(details.period)})</dd></div>
+              <div><dt>Total Baris File</dt><dd>{numberFormat.format(details.totalCount)}</dd></div>
+              <div><dt>Duplikat</dt><dd>{numberFormat.format(details.duplicateCount)}</dd></div>
+              <div><dt>Data Bermasalah</dt><dd>{numberFormat.format(details.invalidCount)}</dd></div>
             </dl>
             <DataTable<{ id: string; values: string[] }>
               label="Pratinjau baris dan kolom awal"

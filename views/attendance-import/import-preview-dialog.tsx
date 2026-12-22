@@ -18,16 +18,18 @@ const issueColumn: DataTableColumn<PreviewRow> = {
   cell: ({ issue }) => <span className={styles.issue}>{issue}</span>,
 };
 
-export function ImportPreviewDialog({ preview, periods, onCancel, onImport }: {
+export function ImportPreviewDialog({ preview, periods, saving, error, onCancel, onImport }: {
   preview: ImportPreview;
   periods: AttendancePeriod[];
+  saving: boolean;
+  error: string;
   onCancel: () => void;
-  onImport: (period: AttendancePeriod) => void;
+  onImport: (period: AttendancePeriod) => Promise<void>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [issuesOnly, setIssuesOnly] = useState(false);
   const [selectedPeriodId, setSelectedPeriodId] = useState("");
-  const [creatingPeriod, setCreatingPeriod] = useState(false);
+  const [creatingPeriod, setCreatingPeriod] = useState(periods.length === 0);
   const [periodName, setPeriodName] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -76,13 +78,14 @@ export function ImportPreviewDialog({ preview, periods, onCancel, onImport }: {
   }, []);
 
   function cancel() {
+    if (saving) return;
     dialog.current?.close();
     onCancel();
   }
 
   function confirmImport() {
-    if (!selectedPeriod || !periodValid || preview.validCount === 0) return;
-    onImport(creatingPeriod ? { ...selectedPeriod, id: crypto.randomUUID() } : selectedPeriod);
+    if (saving || !selectedPeriod || !periodValid || preview.validCount === 0) return;
+    void onImport(selectedPeriod);
   }
 
   return (
@@ -91,6 +94,7 @@ export function ImportPreviewDialog({ preview, periods, onCancel, onImport }: {
       className={`${styles.dialog} ${styles.previewDialog}`}
       aria-labelledby="review-title"
       aria-describedby="review-description"
+      aria-busy={saving}
       onCancel={(event) => {
         event.preventDefault();
         cancel();
@@ -102,7 +106,7 @@ export function ImportPreviewDialog({ preview, periods, onCancel, onImport }: {
           <h2 id="review-title">Preview Data Import</h2>
           <p id="review-description">Periksa isi file sebelum mengimpor data.</p>
         </div>
-        <button type="button" className={styles.iconButton} aria-label="Tutup preview" onClick={cancel}>
+        <button type="button" className={styles.iconButton} aria-label="Tutup preview" disabled={saving} onClick={cancel}>
           <X aria-hidden="true" />
         </button>
       </header>
@@ -126,7 +130,7 @@ export function ImportPreviewDialog({ preview, periods, onCancel, onImport }: {
         <section className={styles.periodSection} aria-labelledby="period-title">
           <div className={styles.periodHeader}>
             <h3 id="period-title"><CalendarDays aria-hidden="true" />Periode Absensi</h3>
-            <button type="button" className={styles.newPeriodButton} aria-expanded={creatingPeriod} onClick={() => setCreatingPeriod((current) => !current)}>
+            <button type="button" className={styles.newPeriodButton} aria-expanded={creatingPeriod} disabled={saving} onClick={() => setCreatingPeriod((current) => !current)}>
               {creatingPeriod ? <X aria-hidden="true" /> : <Plus aria-hidden="true" />}
               {creatingPeriod ? "Batal Buat Periode" : "Buat Periode Baru"}
             </button>
@@ -136,22 +140,22 @@ export function ImportPreviewDialog({ preview, periods, onCancel, onImport }: {
             <div className={styles.periodFields}>
               <label>
                 Nama Periode
-                <input type="text" value={periodName} onChange={(event) => setPeriodName(event.target.value)} placeholder="Contoh: Desember 2026" required />
+                <input type="text" value={periodName} onChange={(event) => setPeriodName(event.target.value)} placeholder="Contoh: Desember 2026" disabled={saving} required />
               </label>
               <label>
                 Tanggal Mulai
-                <input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} required />
+                <input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} disabled={saving} required />
               </label>
               <label>
                 Tanggal Akhir
-                <input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} required />
+                <input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} disabled={saving} required />
               </label>
             </div>
           ) : (
             <div className={styles.periodFields}>
               <label className={styles.periodSelect}>
                 Pilih Periode
-                <select value={selectedPeriodId} onChange={(event) => setSelectedPeriodId(event.target.value)} required>
+                <select value={selectedPeriodId} onChange={(event) => setSelectedPeriodId(event.target.value)} disabled={saving} required>
                   <option value="">Pilih periode yang tersedia</option>
                   {periods.map((period) => (
                     <option key={period.id} value={period.id}>{period.name} ({formatPeriodRange(period)})</option>
@@ -205,10 +209,11 @@ export function ImportPreviewDialog({ preview, periods, onCancel, onImport }: {
       </div>
 
       <footer className={styles.reviewFooter}>
-        {issueCount > 0 && <p>{numbers.format(preview.validCount)} baris valid akan diimpor ke riwayat sesi.</p>}
-        <button type="button" className={styles.cancelButton} onClick={cancel}>Batal</button>
-        <button type="button" className={styles.importButton} disabled={preview.validCount === 0 || !periodValid} onClick={confirmImport}>
-          <Upload aria-hidden="true" /> Import Data
+        {error && <p className={styles.importError} role="alert">{error}</p>}
+        {!error && issueCount > 0 && <p>{preview.validCount ? `${numbers.format(preview.validCount)} baris valid akan disimpan.` : "Tidak ada data baru yang dapat diimpor."}</p>}
+        <button type="button" className={styles.cancelButton} disabled={saving} onClick={cancel}>Batal</button>
+        <button type="button" className={styles.importButton} disabled={saving || preview.validCount === 0 || !periodValid} onClick={confirmImport}>
+          <Upload aria-hidden="true" /> {saving ? "Menyimpan…" : "Import Data"}
         </button>
       </footer>
     </dialog>

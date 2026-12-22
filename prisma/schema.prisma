@@ -17,3 +17,99 @@ model User {
   username String @unique
   password String
 }
+
+model WorkUnit {
+  id          String       @id @default(cuid())
+  name        String       @unique
+  departments Department[]
+  devices     Device[]
+}
+
+model Department {
+  id         String           @id @default(cuid())
+  name       String
+  sourceName String
+  workUnitId String
+  workUnit   WorkUnit         @relation(fields: [workUnitId], references: [id])
+  employees  Employee[]
+  scans      AttendanceScan[]
+
+  @@unique([workUnitId, sourceName])
+}
+
+model Employee {
+  id           String           @id @default(cuid())
+  nip          String           @unique
+  name         String
+  position     String?
+  departmentId String
+  department   Department       @relation(fields: [departmentId], references: [id])
+  scans        AttendanceScan[]
+
+  @@index([departmentId])
+}
+
+model Device {
+  id           String           @id @default(cuid())
+  serialNumber String           @unique
+  name         String
+  workUnitId   String
+  workUnit     WorkUnit         @relation(fields: [workUnitId], references: [id])
+  scans        AttendanceScan[]
+
+  @@index([workUnitId])
+}
+
+model AttendancePeriod {
+  id        String             @id @default(cuid())
+  name      String
+  startDate DateTime           @db.Date
+  endDate   DateTime           @db.Date
+  imports   AttendanceImport[]
+
+  @@unique([startDate, endDate])
+}
+
+model AttendanceImport {
+  id            String           @id @default(cuid())
+  fileName      String
+  fileContent   Bytes
+  sheet         String
+  headers       String[]
+  previewRows   Json
+  importedAt    DateTime         @default(now()) @db.Timestamptz(3)
+  totalRows     Int
+  importedRows  Int
+  duplicateRows Int
+  invalidRows   Int
+  periodId      String
+  period        AttendancePeriod @relation(fields: [periodId], references: [id])
+  scans         AttendanceScan[]
+
+  @@index([periodId])
+  @@index([importedAt])
+}
+
+model AttendanceScan {
+  id               String           @id @default(cuid())
+  scanKey          String           @unique
+  employeeId       String
+  employee         Employee         @relation(fields: [employeeId], references: [id])
+  departmentId     String
+  department       Department       @relation(fields: [departmentId], references: [id])
+  deviceId         String
+  device           Device           @relation(fields: [deviceId], references: [id])
+  importId         String
+  attendanceImport AttendanceImport @relation(fields: [importId], references: [id])
+  scannedAt        DateTime         @db.Timestamptz(3)
+  pin              String
+  verification     String?
+  io               Int
+  workcode         String?
+  rawData          Json
+
+  @@index([employeeId, scannedAt])
+  @@index([departmentId, scannedAt])
+  @@index([importId])
+  @@index([deviceId])
+}
