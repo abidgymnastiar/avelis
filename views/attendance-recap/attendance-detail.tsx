@@ -6,7 +6,8 @@ import styles from "./attendance-recap.module.css";
 type AttendanceDetailProps = {
   employee: RecapEmployee;
   date: string;
-  shift: RecapShift;
+  shift?: RecapShift;
+  defaultDepartmentId: string;
   departments: RecapDepartment[];
   onSave: (change: RecapChange) => Promise<void>;
   onClose: () => void;
@@ -17,14 +18,25 @@ function timeValue(value: FormDataEntryValue | null) {
   return time.length === 5 ? `${time}:00` : time;
 }
 
-export function AttendanceDetail({ employee, date, shift, departments, onSave, onClose }: AttendanceDetailProps) {
-  const [editing, setEditing] = useState(false);
+function attendanceNote(shift?: RecapShift) {
+  if (!shift) return "Jika shift melewati tengah malam, pilih tanggal keluar berikutnya.";
+  if (!shift.scans.length) return "Shift ini dicatat secara manual.";
+  if (shift.corrected) return "Jam kerja diperbarui secara manual. Riwayat scan menampilkan catatan asli.";
+  if (!shift.start) return "Scan masuk belum tercatat. Periksa dan koreksi jam kerja bila diperlukan.";
+  if (!shift.end) return "Scan keluar belum tercatat. Periksa dan koreksi jam kerja bila diperlukan.";
+  if (shift.needsCorrection) return "Urutan scan perlu diperiksa dan dikoreksi bila diperlukan.";
+  return "Scan masuk dan keluar tercatat lengkap.";
+}
+
+export function AttendanceDetail({ employee, date, shift, defaultDepartmentId, departments, onSave, onClose }: AttendanceDetailProps) {
+  const [editing, setEditing] = useState(!shift);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const { department, sourceDepartment } = shift;
-  const initialStart = shift.start ? formatTime(shift.start) : "";
-  const initialEnd = shift.end ? formatTime(shift.end) : "";
-  const endDate = shift.end ? localDateTime(shift.end).slice(0, 10) : date;
+  const sourceDepartment = shift?.sourceDepartment ?? employee.department;
+  const department = shift?.department ?? departments.find((item) => item.id === defaultDepartmentId) ?? sourceDepartment;
+  const initialStart = shift?.start ? formatTime(shift.start) : "";
+  const initialEnd = shift?.end ? formatTime(shift.end) : "";
+  const endDate = shift?.end ? localDateTime(shift.end).slice(0, 10) : date;
   const differentDepartment = department.id !== sourceDepartment.id;
 
   function edit(value: boolean) {
@@ -41,9 +53,9 @@ export function AttendanceDetail({ employee, date, shift, departments, onSave, o
     const start = timeValue(values.get("start"));
     const end = timeValue(values.get("end"));
     const nextEndDate = String(values.get("endDate") ?? "");
-    const departmentChanged = departmentId !== department.id;
-    const timeChanged = start !== initialStart || end !== initialEnd || nextEndDate !== endDate;
-    const confirmsCorrection = !departmentChanged && shift.needsCorrection && start && end;
+    const departmentChanged = !shift || departmentId !== department.id;
+    const timeChanged = !shift || start !== initialStart || end !== initialEnd || nextEndDate !== endDate;
+    const confirmsCorrection = !departmentChanged && shift?.needsCorrection && start && end;
 
     if ((timeChanged || confirmsCorrection) && (!start || !end || !nextEndDate)) {
       setError("Lengkapi jam masuk, jam keluar, dan tanggal keluar untuk koreksi waktu.");
@@ -74,8 +86,8 @@ export function AttendanceDetail({ employee, date, shift, departments, onSave, o
     <>
       <header className={styles.drawerHeading}>
         <div>
-          <h2 id="attendance-detail-title">Detail Absensi</h2>
-          <p>Informasi kehadiran dari scan Face ID.</p>
+          <h2 id="attendance-detail-title">{shift ? "Detail Absensi" : "Tambah Absensi"}</h2>
+          <p>{shift?.scans.length ? "Informasi kehadiran dari scan Face ID." : "Pencatatan jam kerja secara manual."}</p>
         </div>
         <button type="button" className={styles.iconButton} onClick={onClose} aria-label="Tutup detail" disabled={saving}><X size={22} /></button>
       </header>
@@ -93,22 +105,22 @@ export function AttendanceDetail({ employee, date, shift, departments, onSave, o
 
         <div className={styles.dateCard}>
           <strong><CalendarDays size={18} aria-hidden="true" /> {fullDate.format(new Date(date))}</strong>
-          <span className={styles.badge} data-tone={shift.needsCorrection ? "amber" : "green"}>
+          {shift && <span className={styles.badge} data-tone={shift.needsCorrection ? "amber" : "green"}>
             {!shift.needsCorrection && <Check size={15} aria-hidden="true" />}
-            {shift.needsCorrection ? "Perlu koreksi" : shift.corrected ? "Dikoreksi" : "Terverifikasi"}
-          </span>
+            {shift.needsCorrection ? "Perlu koreksi" : !shift.scans.length ? "Manual" : shift.corrected ? "Dikoreksi" : "Terverifikasi"}
+          </span>}
         </div>
 
-        <dl className={styles.timeCards}>
+        {shift && <dl className={styles.timeCards}>
           <div><LogIn className={styles.scanIn} aria-hidden="true" /><dt>Jam Masuk</dt><dd>{formatTime(shift.start)}</dd></div>
           <div><LogOut className={styles.scanOut} aria-hidden="true" /><dt>Jam Keluar</dt><dd>{formatTime(shift.end)}</dd>{shift.end && endDate !== date && <small>{fullDate.format(new Date(endDate))}</small>}</div>
           <div><Clock aria-hidden="true" /><dt>Durasi Kerja</dt><dd>{duration(shift.start, shift.end)}</dd></div>
-        </dl>
+        </dl>}
 
-        {editing ? (
+        {editing || !shift ? (
           <form id="attendance-correction-form" className={styles.editForm} onSubmit={saveCorrection}>
             <section className={styles.correction} aria-labelledby="edit-department-title">
-              <h3 id="edit-department-title">Ubah Departemen</h3>
+              <h3 id="edit-department-title">{shift ? "Ubah Departemen" : "Departemen Kerja"}</h3>
               <label>
                 Departemen aktual
                 <span className={styles.inputWrap}>
@@ -124,12 +136,12 @@ export function AttendanceDetail({ employee, date, shift, departments, onSave, o
             </section>
 
             <section className={styles.correction} aria-labelledby="edit-time-title">
-              <h3 id="edit-time-title">Koreksi Jam Kerja</h3>
+              <h3 id="edit-time-title">{shift ? "Koreksi Jam Kerja" : "Jam Kerja"}</h3>
               <div className={styles.editTimes}>
-                <label>Jam masuk<input type="time" name="start" step="1" defaultValue={initialStart} disabled={saving} /></label>
-                <label>Jam keluar<input type="time" name="end" step="1" defaultValue={initialEnd} disabled={saving} /></label>
+                <label>Jam masuk<input type="time" name="start" step="1" defaultValue={initialStart} disabled={saving} required={!shift} /></label>
+                <label>Jam keluar<input type="time" name="end" step="1" defaultValue={initialEnd} disabled={saving} required={!shift} /></label>
               </div>
-              <label>Tanggal keluar<input type="date" name="endDate" min={date} defaultValue={endDate} disabled={saving} /></label>
+              <label>Tanggal keluar<input type="date" name="endDate" min={date} defaultValue={endDate} disabled={saving} required={!shift} /></label>
             </section>
             {error && <p role="alert" className={styles.formError}>{error}</p>}
           </form>
@@ -146,7 +158,7 @@ export function AttendanceDetail({ employee, date, shift, departments, onSave, o
               </table>
             </section>
 
-            <section className={styles.scans}>
+            {shift.scans.length > 0 && <section className={styles.scans}>
               <h3>Riwayat Scan Face ID</h3>
               <table>
                 <thead><tr><th scope="col">No</th><th scope="col">Waktu Scan</th><th scope="col">I/O</th><th scope="col">Mesin</th></tr></thead>
@@ -154,15 +166,14 @@ export function AttendanceDetail({ employee, date, shift, departments, onSave, o
                   {shift.scans.map((scan, index) => <tr key={scan.id}><td>{index + 1}</td><td>{formatScan(scan.scannedAt)}</td><td><span className={styles.badge} data-tone={scan.io === 1 ? "green" : "red"}>{scan.io === 1 ? "Masuk" : "Keluar"}</span></td><td>{scan.device}</td></tr>)}
                 </tbody>
               </table>
-            </section>
-
+            </section>}
           </>
         )}
         <section className={styles.note}>
           <FileText size={20} aria-hidden="true" />
           <div>
             <h3>Keterangan</h3>
-            <p>{shift.corrected ? "Jam kerja diperbarui secara manual. Riwayat scan menampilkan catatan asli." : !shift.start ? "Scan masuk belum tercatat. Periksa dan koreksi jam kerja bila diperlukan." : !shift.end ? "Scan keluar belum tercatat. Periksa dan koreksi jam kerja bila diperlukan." : shift.needsCorrection ? "Urutan scan perlu diperiksa dan dikoreksi bila diperlukan." : "Scan masuk dan keluar tercatat lengkap."}</p>
+            <p>{attendanceNote(shift)}</p>
           </div>
         </section>
       </div>
@@ -170,7 +181,7 @@ export function AttendanceDetail({ employee, date, shift, departments, onSave, o
       <footer className={styles.drawerFooter}>
         {editing ? (
           <>
-            <button type="button" className={styles.secondary} onClick={() => edit(false)} disabled={saving}>Batal</button>
+            <button type="button" className={styles.secondary} onClick={shift ? () => edit(false) : onClose} disabled={saving}>Batal</button>
             <button type="submit" form="attendance-correction-form" className={styles.primary} disabled={saving}>{saving ? "Menyimpan…" : "Simpan Perubahan"}</button>
           </>
         ) : (

@@ -154,7 +154,8 @@ export async function syncAttendanceForEmployees(tx: Prisma.TransactionClient, e
 
   // A previously unmatched checkout can move to the prior workday after its check-in is imported.
   const activeKeys = new Set(days.map(({ key }) => key));
-  const staleIds = saved.filter((item) => item.active && !activeKeys.has(keyFor(item))).map(({ id }) => id);
+  // Only scan-backed shifts can become stale. Manual shifts have no scan IDs.
+  const staleIds = saved.filter((item) => item.active && (item.checkInScanId || item.checkOutScanId) && !activeKeys.has(keyFor(item))).map(({ id }) => id);
   if (staleIds.length) {
     await tx.attendance.updateMany({ where: { id: { in: staleIds } }, data: { active: false } });
   }

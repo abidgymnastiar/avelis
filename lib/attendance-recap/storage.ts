@@ -97,6 +97,58 @@ function parseLocalTime(date: string, time: unknown) {
   return timestamp;
 }
 
+function parseCorrection(date: string, correction: unknown) {
+  if (!correction || typeof correction !== "object" || !("start" in correction) || !("end" in correction) || !("endDate" in correction) || typeof correction.endDate !== "string") {
+    throw new RecapError("Isi tanggal dan jam kerja yang valid.");
+  }
+  const correctedCheckIn = parseLocalTime(date, correction.start);
+  const correctedCheckOut = parseLocalTime(correction.endDate, correction.end);
+  if (correctedCheckOut <= correctedCheckIn) throw new RecapError("Jam keluar harus setelah jam masuk.");
+  return { correctedCheckIn, correctedCheckOut };
+}
+
+export async function createAttendance(input: unknown): Promise<RecapShift> {
+  if (!input || typeof input !== "object" || !("employeeId" in input) || typeof input.employeeId !== "string"
+    || !("periodId" in input) || typeof input.periodId !== "string" || !("date" in input) || typeof input.date !== "string"
+    || !("departmentId" in input) || typeof input.departmentId !== "string" || !("correction" in input)) {
+    throw new RecapError("Data absensi tidak valid.");
+  }
+  const { employeeId, periodId, date, departmentId } = input;
+  const times = parseCorrection(date, input.correction);
+  const workDate = new Date(date);
+
+  return prisma.$transaction(async (tx) => {
+    // Use the same employee lock as scan imports before checking the workday.
+    const [employee] = await tx.$queryRaw<{ departmentId: string }[]>`
+      SELECT "departmentId" FROM "Employee" WHERE id = ${employeeId} FOR NO KEY UPDATE
+    `;
+    if (!employee) throw new RecapError("Karyawan tidak ditemukan.", 404);
+    const period = await tx.attendancePeriod.findUnique({ where: { id: periodId }, select: periodSelect });
+    if (!period || workDate < period.startDate || workDate > period.endDate) {
+      throw new RecapError("Tanggal kerja di luar periode absensi.");
+    }
+    const department = await tx.department.findUnique({ where: { id: departmentId }, select: { id: true } });
+    if (!department) throw new RecapError("Departemen tidak ditemukan.");
+
+    const existing = await tx.attendance.findUnique({
+      where: { employeeId_workDate: { employeeId, workDate } },
+      select: { id: true, active: true },
+    });
+    if (existing?.active) throw new RecapError("Shift pada tanggal ini sudah ada. Muat ulang rekap untuk mengoreksinya.", 409);
+
+    const data = {
+      employeeId, periodId, workDate, ...times,
+      departmentId: employee.departmentId,
+      departmentOverrideId: departmentId === employee.departmentId ? null : departmentId,
+      active: true, needsCorrection: false, checkInScanId: null, checkOutScanId: null,
+    };
+    const saved = existing
+      ? await tx.attendance.update({ where: { id: existing.id }, data, select: attendanceSelect })
+      : await tx.attendance.create({ data, select: attendanceSelect });
+    return serializeShift(saved);
+  });
+}
+
 export async function changeAttendance(id: string, input: unknown): Promise<RecapShift> {
   if (!input || typeof input !== "object" || !("action" in input)) throw new RecapError("Perubahan absensi tidak valid.");
   if (input.action !== "department" && input.action !== "correction" && input.action !== "edit") throw new RecapError("Perubahan absensi tidak valid.");
@@ -113,14 +165,7 @@ export async function changeAttendance(id: string, input: unknown): Promise<Reca
 
   if (input.action === "correction" || (input.action === "edit" && "correction" in input)) {
     const correction = input.action === "correction" ? input : "correction" in input ? input.correction : undefined;
-    if (!correction || typeof correction !== "object" || !("start" in correction) || !("end" in correction) || !("endDate" in correction) || typeof correction.endDate !== "string") {
-      throw new RecapError("Isi tanggal dan jam kerja yang valid.");
-    }
-    const start = parseLocalTime(attendance.workDate.toISOString().slice(0, 10), correction.start);
-    const end = parseLocalTime(correction.endDate, correction.end);
-    if (end <= start) throw new RecapError("Jam keluar harus setelah jam masuk.");
-    data.correctedCheckIn = start;
-    data.correctedCheckOut = end;
+    Object.assign(data, parseCorrection(attendance.workDate.toISOString().slice(0, 10), correction));
   }
 
   if (!Object.keys(data).length) throw new RecapError("Tidak ada perubahan absensi.");

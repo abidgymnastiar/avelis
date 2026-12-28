@@ -42,9 +42,12 @@ export type RecapData = {
   departments: RecapDepartment[];
   rows: RecapRow[];
 };
+type ShiftTimes = { start: string; endDate: string; end: string };
 export type RecapChange = { action: "department"; departmentId: string }
   | { action: "correction"; start: string; endDate: string; end: string }
-  | { action: "edit"; departmentId?: string; correction?: { start: string; endDate: string; end: string } };
+  | { action: "edit"; departmentId?: string; correction?: ShiftTimes };
+
+type NewShift = { employeeId: string; periodId: string; date: string; departmentId: string; correction: ShiftTimes };
 
 export function datesFor(period: AttendancePeriod) {
   const dates: string[] = [];
@@ -104,11 +107,12 @@ export async function loadRecap(periodId: string, signal?: AbortSignal) {
   return readResponse<RecapData>(response);
 }
 
-export async function updateRecapShift(id: string, change: RecapChange) {
-  const response = await fetch(`/api/attendance-recap/${encodeURIComponent(id)}`, {
-    method: "PATCH",
+export async function saveRecapShift(request: { id: string; change: RecapChange } | { change: NewShift }) {
+  const path = "id" in request ? `/${encodeURIComponent(request.id)}` : "";
+  const response = await fetch(`/api/attendance-recap${path}`, {
+    method: "id" in request ? "PATCH" : "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(change),
+    body: JSON.stringify(request.change),
   });
   return readResponse<RecapShift>(response);
 }

@@ -5,7 +5,7 @@ import { CalendarCheck, CalendarDays, ChevronDown, ChevronRight, Download, Info,
 import { useEffect, useRef, useState } from "react";
 import { formatPeriodRange } from "@/views/attendance-import/import-files";
 import { AttendanceDetail } from "./attendance-detail";
-import { datesFor, fullDate, loadRecap, monthFormat, summarize, updateRecapShift, type RecapChange, type RecapData, type RecapRow, type RecapShift } from "./recap-data";
+import { datesFor, fullDate, loadRecap, monthFormat, saveRecapShift, summarize, type RecapChange, type RecapData, type RecapRow, type RecapShift } from "./recap-data";
 import styles from "./attendance-recap.module.css";
 
 function filterShifts(rows: RecapRow[], matches: (shift: RecapShift) => boolean) {
@@ -60,7 +60,16 @@ function ShiftTable({ rows, countedRows, dates, label, onSelect }: {
                             aria-label={`${row.employee.name}, ${fullDate.format(new Date(date))}${reference ? `, ${placement}` : ""}${shift.needsCorrection ? ", perlu koreksi" : ""}`}
                             onClick={() => onSelect(row, date)}
                           >1</button>
-                        ) : <span className={styles.noShift}>–</span>}
+                        ) : (
+                          <button
+                            type="button"
+                            className={`${styles.shift} ${styles.noShift}`}
+                            aria-haspopup="dialog"
+                            title="Isi absensi"
+                            aria-label={`Isi absensi ${row.employee.name}, ${fullDate.format(new Date(date))}`}
+                            onClick={() => onSelect(row, date)}
+                          >–</button>
+                        )}
                       </td>
                     );
                   })}
@@ -105,7 +114,7 @@ export function AttendanceRecap() {
   const [department, setDepartment] = useState("");
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<"department" | "employee">("department");
-  const [selection, setSelection] = useState<{ employeeId: string; date: string } | null>(null);
+  const [selection, setSelection] = useState<{ employeeId: string; date: string; departmentId: string } | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -152,7 +161,8 @@ export function AttendanceRecap() {
     };
   }).filter((group) => group.rows.length);
   const selectedEmployee = selection && sourceRows.find(({ employee }) => employee.id === selection.employeeId);
-  const selectedShift = selection && selectedEmployee && selectedEmployee.shifts[selection.date];
+  // A shift can be hidden by the department filter but still occupy this workday.
+  const selectedShift = selection ? selectedEmployee?.shifts[selection.date] : undefined;
 
   useEffect(() => {
     if (selection && !dialog.current?.open) dialog.current?.showModal();
@@ -173,15 +183,25 @@ export function AttendanceRecap() {
   }
 
   async function saveShift(change: RecapChange) {
-    if (!selection || !selectedShift) return;
+    if (!selection || !period) return;
     const { employeeId, date } = selection;
-    const updated = await updateRecapShift(selectedShift.id, change);
-    setData((current) => current && ({
+    let updated: RecapShift;
+    if (selectedShift) {
+      updated = await saveRecapShift({ id: selectedShift.id, change });
+    } else {
+      if (change.action !== "edit" || !change.departmentId || !change.correction) {
+        throw new Error("Lengkapi departemen dan jam kerja.");
+      }
+      updated = await saveRecapShift({
+        change: { employeeId, date, periodId: period.id, departmentId: change.departmentId, correction: change.correction },
+      });
+    }
+    setData((current) => current?.period?.id === period.id ? ({
       ...current,
-      rows: current.rows.map((row) => row.employee.id === employeeId && row.shifts[date]?.id === updated.id
+      rows: current.rows.map((row) => row.employee.id === employeeId && row.shifts[date]?.id === selectedShift?.id
         ? { ...row, shifts: { ...row.shifts, [date]: updated } }
         : row),
-    }));
+    }) : current);
   }
 
   async function exportExcel() {
@@ -280,17 +300,17 @@ export function AttendanceRecap() {
                 <span><ChevronRight aria-hidden="true" />{group.label}</span>
                 <span>{group.rows.length} karyawan <span aria-hidden="true">·</span> {summarize(group.countedRows).shifts} shift</span>
               </summary>
-              <ShiftTable rows={group.rows} countedRows={group.countedRows} dates={dates} label={group.label} onSelect={(row, date) => setSelection({ employeeId: row.employee.id, date })} />
+              <ShiftTable rows={group.rows} countedRows={group.countedRows} dates={dates} label={group.label} onSelect={(row, date) => setSelection({ employeeId: row.employee.id, date, departmentId: group.id })} />
             </details>
           ))}
         </div>
       ) : (
-        <div className={styles.group}><ShiftTable rows={visibleRows} countedRows={rows} dates={dates} label="Rekap per karyawan" onSelect={(row, date) => setSelection({ employeeId: row.employee.id, date })} /></div>
+        <div className={styles.group}><ShiftTable rows={visibleRows} countedRows={rows} dates={dates} label="Rekap per karyawan" onSelect={(row, date) => setSelection({ employeeId: row.employee.id, date, departmentId: department || row.employee.department.id })} /></div>
       )}
 
       <dialog ref={dialog} className={styles.drawer} aria-labelledby="attendance-detail-title" onClose={() => setSelection(null)}>
-        {selection && selectedEmployee && selectedShift && (
-          <AttendanceDetail key={selectedShift.id} employee={selectedEmployee.employee} date={selection.date} shift={selectedShift} departments={departments} onClose={() => dialog.current?.close()} onSave={saveShift} />
+        {selection && selectedEmployee && (
+          <AttendanceDetail key={selectedShift?.id ?? selection.date} employee={selectedEmployee.employee} date={selection.date} shift={selectedShift} defaultDepartmentId={selection.departmentId} departments={departments} onClose={() => dialog.current?.close()} onSave={saveShift} />
         )}
       </dialog>
     </div>
