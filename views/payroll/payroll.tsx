@@ -1,0 +1,247 @@
+"use client";
+
+import {
+  ArrowRight, CalendarCheck, CalendarDays, ChevronDown, ChevronRight, Download,
+  Eye, Layers, Search, TriangleAlert, Users, Wallet, X,
+} from "lucide-react";
+import Link from "next/link";
+import { useRef, useState } from "react";
+import shared from "../attendance-recap/attendance-recap.module.css";
+import { departments, number, payrollFor, periods, rupiah, totals, units, type PayrollRow } from "./payroll-data";
+import styles from "./payroll.module.css";
+
+type PayrollGroup = {
+  name: string;
+  rows: PayrollRow[];
+  total: ReturnType<typeof totals>;
+};
+
+function PayrollTable({ group, grouped, onView }: {
+  group: PayrollGroup;
+  grouped: boolean;
+  onView: (row: PayrollRow) => void;
+}) {
+  return (
+    <div className={styles.scroll} role="region" aria-label={group.name} tabIndex={0}>
+      <table className={styles.table}>
+        <thead>
+          <tr>
+            <th scope="col">No</th><th scope="col">NIP</th><th scope="col">Nama Karyawan</th>
+            {!grouped && <th scope="col">Departemen</th>}
+            <th scope="col">Jabatan</th><th scope="col">Total Shift</th>
+            <th scope="col">Tarif / Shift</th><th scope="col">Total Gaji</th><th scope="col">Aksi</th>
+          </tr>
+        </thead>
+        <tbody>
+          {group.rows.map((row, index) => (
+            <tr key={row.nip}>
+              <td>{index + 1}</td><td>{row.nip}</td><th scope="row">{row.name}</th>
+              {!grouped && <td>{row.department}</td>}
+              <td>{row.role}</td><td>{number(row.shifts)}</td><td>{rupiah(row.rate)}</td>
+              <td><strong>{rupiah(row.salary)}</strong></td>
+              <td>
+                <button className={styles.view} type="button" aria-haspopup="dialog" aria-label={`Detail gaji ${row.name}`} onClick={() => onView(row)}>
+                  <Eye size={17} aria-hidden="true" />
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row" colSpan={grouped ? 4 : 5}>{grouped ? "Subtotal Departemen" : "Total"}</th>
+            <td>{number(group.total.shifts)}</td><td /><td>{rupiah(group.total.salary)}</td><td />
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
+export function Payroll() {
+  const [periodId, setPeriodId] = useState<string>(periods[0].id);
+  const [unit, setUnit] = useState("");
+  const [department, setDepartment] = useState("");
+  const [search, setSearch] = useState("");
+  const [grouped, setGrouped] = useState(true);
+  const [selected, setSelected] = useState<PayrollRow>();
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState(false);
+  const drawer = useRef<HTMLDialogElement>(null);
+  const period = periods.find((item) => item.id === periodId) ?? periods[0];
+  const available = departments.filter(([, workUnit]) => !unit || unit === workUnit);
+  const query = search.trim().toLowerCase();
+  const rows = payrollFor(period.id).filter((row) =>
+    (!unit || unit === row.unit) && (!department || department === row.department)
+    && (row.name.toLowerCase().includes(query) || row.nip.includes(query)),
+  );
+  const total = totals(rows);
+  const groups = available.map(([name]) => {
+    const members = rows.filter((row) => row.department === name);
+    return { name, rows: members, total: totals(members) };
+  }).filter((group) => group.rows.length);
+  const employees = { name: "Penggajian per karyawan", rows, total };
+
+  function viewDetails(row: PayrollRow) {
+    setSelected(row);
+    drawer.current?.showModal();
+  }
+
+  async function exportExcel() {
+    setExporting(true);
+    setExportError(false);
+    try {
+      const { utils, writeFile } = await import("xlsx");
+      const workbook = utils.book_new();
+      const sheet = utils.aoa_to_sheet([
+        ["Simulasi Penggajian", period.label],
+        ["NIP", "Nama Karyawan", "Unit Kerja", "Departemen", "Jabatan", "Total Shift", "Tarif / Shift", "Total Gaji", "Perlu Koreksi"],
+        ...rows.map((row) => [row.nip, row.name, row.unit, row.department, row.role, row.shifts, row.rate, row.salary, row.corrections]),
+        ["Total", "", "", "", "", total.shifts, "", total.salary, total.corrections],
+      ]);
+      sheet["!cols"] = [10, 28, 23, 28, 14, 13, 16, 19, 17].map((wch) => ({ wch }));
+      utils.book_append_sheet(workbook, sheet, "Penggajian");
+      writeFile(workbook, `simulasi-penggajian-${period.id}-2026.xlsx`);
+    } catch {
+      setExportError(true);
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  return (
+    <div className={`${shared.page} ${styles.page}`}>
+      <header>
+        <div className={shared.heading}>
+          <div>
+            <h1>Penggajian</h1>
+            <p>Kelola dan tinjau perhitungan gaji karyawan berdasarkan periode kerja. <span className={styles.demo}>Simulasi</span></p>
+          </div>
+          <button className={shared.primary} type="button" onClick={exportExcel} disabled={exporting || !rows.length}>
+            <Download size={19} aria-hidden="true" />{exporting ? "Menyiapkan Excel…" : "Export Excel"}
+          </button>
+        </div>
+        {exportError && <p className={shared.error} role="alert">File Excel gagal diunduh. Silakan coba lagi.</p>}
+      </header>
+
+      <div className={`${shared.filters} ${styles.filters}`}>
+        <label>Periode Penggajian
+          <span className={shared.inputWrap}>
+            <CalendarDays aria-hidden="true" />
+            <select aria-label="Periode Penggajian" value={period.id} onChange={(event) => setPeriodId(event.target.value)}>
+              {periods.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+            </select>
+            <ChevronDown aria-hidden="true" />
+          </span>
+        </label>
+        <label>Unit Kerja
+          <span className={shared.inputWrap}>
+            <select aria-label="Unit Kerja" value={unit} onChange={(event) => { setUnit(event.target.value); setDepartment(""); }}>
+              <option value="">Semua Unit Kerja</option>
+              {units.map((name) => <option key={name}>{name}</option>)}
+            </select>
+            <ChevronDown aria-hidden="true" />
+          </span>
+        </label>
+        <label>Departemen
+          <span className={shared.inputWrap}>
+            <select aria-label="Departemen" value={department} onChange={(event) => setDepartment(event.target.value)}>
+              <option value="">Semua Departemen</option>
+              {available.map(([name]) => <option key={name}>{name}</option>)}
+            </select>
+            <ChevronDown aria-hidden="true" />
+          </span>
+        </label>
+        <label>Pencarian
+          <span className={shared.inputWrap}>
+            <Search aria-hidden="true" />
+            <input type="search" placeholder="Cari NIP atau nama karyawan" value={search} onChange={(event) => setSearch(event.target.value)} />
+          </span>
+        </label>
+      </div>
+
+      <dl className={styles.stats} aria-label="Ringkasan penggajian">
+        {[
+          { label: "Total Karyawan", value: number(rows.length), icon: Users, tone: "blue" },
+          { label: "Total Shift", value: number(total.shifts), icon: CalendarCheck, tone: "green" },
+          { label: "Estimasi Total Gaji", value: rupiah(total.salary), icon: Wallet, tone: "indigo" },
+          { label: "Absensi Perlu Koreksi", value: number(total.corrections), icon: TriangleAlert, tone: "amber" },
+        ].map(({ label, value, icon: Icon, tone }) => (
+          <div key={label} className={`${shared.summaryCard} ${styles.stat}`} data-tone={tone}>
+            <dt><span className={shared.summaryIcon}><Icon aria-hidden="true" /></span>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      {total.corrections > 0 && (
+        <section className={styles.notice} aria-label="Validasi data penggajian">
+          <span className={styles.warning}><TriangleAlert aria-hidden="true" /></span>
+          <div>
+            <h2>Validasi Data Penggajian</h2>
+            <p>Ada {number(total.corrections)} catatan absensi yang perlu dikoreksi. Periksa sebelum menyelesaikan penggajian.</p>
+          </div>
+          <Link className={shared.secondary} href="/attendance-management/attendance-correction">
+            Lihat Koreksi Absensi <ArrowRight size={17} aria-hidden="true" />
+          </Link>
+        </section>
+      )}
+
+      <div className={styles.modes} role="group" aria-label="Tampilan penggajian">
+        <button type="button" aria-pressed={grouped} onClick={() => setGrouped(true)}><Layers size={19} aria-hidden="true" />Penggajian Per Departemen</button>
+        <button type="button" aria-pressed={!grouped} onClick={() => setGrouped(false)}><Users size={19} aria-hidden="true" />Penggajian Per Karyawan</button>
+      </div>
+
+      {!rows.length ? (
+        <div className={shared.empty}><Search aria-hidden="true" /><strong>Tidak ada karyawan yang cocok</strong><p>Ubah filter atau kata kunci pencarian.</p></div>
+      ) : grouped ? (
+        <div className={styles.groups}>
+          {groups.map((group, index) => (
+            <details key={group.name} className={`${shared.group} ${styles.group}`} open={index === 0}>
+              <summary>
+                <span>
+                  <ChevronRight aria-hidden="true" />
+                  <span>{group.name}<small>{group.rows.length} karyawan · {number(group.total.shifts)} shift</small></span>
+                </span>
+                <span>Subtotal Gaji <strong>{rupiah(group.total.salary)}</strong></span>
+              </summary>
+              <PayrollTable group={group} grouped onView={viewDetails} />
+            </details>
+          ))}
+        </div>
+      ) : (
+        <div className={`${shared.group} ${styles.employees}`}><PayrollTable group={employees} grouped={false} onView={viewDetails} /></div>
+      )}
+
+      <footer className={styles.footer}>
+        <span className={shared.summaryIcon}><Wallet aria-hidden="true" /></span>
+        <div>Estimasi Total Penggajian<strong>{rupiah(total.salary)}</strong></div>
+        <Link className={shared.primary} href="/payroll-management/proses-penggajian">
+          Lanjut Proses Penggajian <ArrowRight size={20} aria-hidden="true" />
+        </Link>
+      </footer>
+
+      <dialog ref={drawer} className={shared.drawer} aria-labelledby="payroll-detail" onClose={() => setSelected(undefined)}>
+        <header className={shared.drawerHeading}>
+          <div><h2 id="payroll-detail">Detail Penggajian</h2><p>{period.label} · Simulasi</p></div>
+          <button className={shared.iconButton} type="button" aria-label="Tutup detail" onClick={() => drawer.current?.close()}><X /></button>
+        </header>
+        {selected && (
+          <div className={shared.drawerBody}>
+            <section className={shared.correction}>
+              <h3>{selected.name}</h3>
+              <p>NIP {selected.nip} · {selected.role}</p>
+              <p>{selected.department} · {selected.unit}</p>
+            </section>
+            <dl className={styles.breakdown}>
+              <div><dt>Total Shift</dt><dd>{selected.shifts}</dd></div>
+              <div><dt>Tarif / Shift</dt><dd>{rupiah(selected.rate)}</dd></div>
+              <div><dt>Absensi Perlu Koreksi</dt><dd>{selected.corrections}</dd></div>
+              <div><dt>Estimasi Total Gaji</dt><dd>{rupiah(selected.salary)}</dd></div>
+            </dl>
+          </div>
+        )}
+      </dialog>
+    </div>
+  );
+}
