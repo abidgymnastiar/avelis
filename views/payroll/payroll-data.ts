@@ -54,27 +54,66 @@ const samples: Sample[] = [
 export const units = [...new Set(samples.map((item) => item.unit))];
 export const departments = [...new Map(samples.map((item) => [item.department, item.unit])).entries()];
 
+// Tarif simulasi per shift. Pertahankan pecahan rupiah sampai tiap komponen dihitung.
+const rate = 211_551.84;
+
+export function calculatePayroll(shifts: number, bpjs = 0) {
+  const salary = shifts * rate;
+  const total = salary + bpjs;
+  const managementFee = total * 0.055;
+  const dpp = managementFee * 11 / 12;
+  const ppn = dpp * 0.12;
+  const pph23 = managementFee * 0.02;
+
+  return {
+    rate,
+    salary: Math.round(salary),
+    bpjs,
+    total: Math.round(total),
+    managementFee: Math.round(managementFee),
+    dpp: Math.round(dpp),
+    ppn: Math.round(ppn),
+    pph23: Math.round(pph23),
+    grandTotal: Math.round(total + managementFee + ppn - pph23),
+  };
+}
+
+export const payrollColumns = [
+  { key: "rate", label: "Gaji Pokok" },
+  { key: "salary", label: "Total Salary" },
+  { key: "bpjs", label: "BPJS TK (JKK, JKM)" },
+  { key: "total", label: "Total" },
+  { key: "managementFee", label: "Management Fee 5,5%" },
+  { key: "dpp", label: "DPP" },
+  { key: "ppn", label: "PPN 12%" },
+  { key: "pph23", label: "PPh 23" },
+  { key: "grandTotal", label: "Grand Total" },
+] as const;
+
 export function payrollFor(period: Period) {
   return samples.map((item, index) => {
     const november = Math.floor((item.shifts + index % 2) / 2);
     const shifts = period === "all" ? item.shifts : period === "nov" ? november : item.shifts - november;
     const novemberCorrections = Math.min(november, Math.ceil(item.corrections / 2));
     const corrections = period === "all" ? item.corrections : period === "nov" ? novemberCorrections : item.corrections - novemberCorrections;
-    const rate = 100_000;
-    return { ...item, shifts, corrections, role: "On Call", rate, salary: shifts * rate };
+    return { ...item, shifts, corrections, role: "On Call", ...calculatePayroll(shifts) };
   }).filter((item) => item.shifts > 0);
 }
 
 export type PayrollRow = ReturnType<typeof payrollFor>[number];
 
 export function totals(rows: PayrollRow[]) {
-  return rows.reduce((sum, row) => ({
-    shifts: sum.shifts + row.shifts,
-    salary: sum.salary + row.salary,
-    corrections: sum.corrections + row.corrections,
-  }), { shifts: 0, salary: 0, corrections: 0 });
+  const sum = { shifts: 0, corrections: 0, ...calculatePayroll(0) };
+  for (const row of rows) {
+    sum.shifts += row.shifts;
+    sum.corrections += row.corrections;
+    for (const { key } of payrollColumns) {
+      if (key !== "rate") sum[key] += row[key];
+    }
+  }
+  return sum;
 }
 
-const numberFormat = new Intl.NumberFormat("id-ID");
+const numberFormat = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 });
 export const number = (value: number) => numberFormat.format(value);
 export const rupiah = (value: number) => `Rp${number(value)}`;

@@ -116,8 +116,18 @@
 .table thead th { background: #edf4fc; font-weight: 650; }
 .table tbody th { font-weight: 650; }
 .table tbody tr:hover { background: #f2f8ff; }
-.table tr > :is(:nth-last-child(2), :nth-last-child(3), :nth-last-child(4)) { text-align: right; }
-.table tr > :last-child { width: 7%; text-align: center; }
+.table .amount { text-align: right; }
+.table tr > :last-child { width: 1%; text-align: center; }
+.table tr > :nth-last-child(2) { color: #114fbf; }
+@media (min-width: 701px) {
+  .table tr > :nth-child(3) {
+    position: sticky;
+    left: 0;
+    box-shadow: 1px 0 #e0e9f5;
+  }
+  .table tbody th { background: #fff; }
+  .table tbody tr:hover th { background: #f2f8ff; }
+}
 .table tbody td:last-child { padding-block: 0.23rem; }
 .table tfoot { background: #e2eeff; color: #113876; font-weight: 700; }
 .table tfoot td { color: #114fbf; }

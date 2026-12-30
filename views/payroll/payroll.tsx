@@ -7,7 +7,7 @@ import {
 import Link from "next/link";
 import { useRef, useState } from "react";
 import shared from "../attendance-recap/attendance-recap.module.css";
-import { departments, number, payrollFor, periods, rupiah, totals, units, type PayrollRow } from "./payroll-data";
+import { departments, number, payrollColumns, payrollFor, periods, rupiah, totals, units, type PayrollRow } from "./payroll-data";
 import styles from "./payroll.module.css";
 
 type PayrollGroup = {
@@ -28,8 +28,11 @@ function PayrollTable({ group, grouped, onView }: {
           <tr>
             <th scope="col">No</th><th scope="col">NIP</th><th scope="col">Nama Karyawan</th>
             {!grouped && <th scope="col">Departemen</th>}
-            <th scope="col">Jabatan</th><th scope="col">Total Shift</th>
-            <th scope="col">Tarif / Shift</th><th scope="col">Total Gaji</th><th scope="col">Aksi</th>
+            <th scope="col">Jabatan</th><th scope="col" className={styles.amount}>Total Shift</th>
+            {payrollColumns.map(({ key, label }) => (
+              <th key={key} scope="col" className={styles.amount}>{label}</th>
+            ))}
+            <th scope="col">Aksi</th>
           </tr>
         </thead>
         <tbody>
@@ -37,8 +40,12 @@ function PayrollTable({ group, grouped, onView }: {
             <tr key={row.nip}>
               <td>{index + 1}</td><td>{row.nip}</td><th scope="row">{row.name}</th>
               {!grouped && <td>{row.department}</td>}
-              <td>{row.role}</td><td>{number(row.shifts)}</td><td>{rupiah(row.rate)}</td>
-              <td><strong>{rupiah(row.salary)}</strong></td>
+              <td>{row.role}</td><td className={styles.amount}>{number(row.shifts)}</td>
+              {payrollColumns.map(({ key }) => (
+                <td key={key} className={styles.amount}>
+                  {key === "grandTotal" ? <strong>{rupiah(row[key])}</strong> : rupiah(row[key])}
+                </td>
+              ))}
               <td>
                 <button className={styles.view} type="button" aria-haspopup="dialog" aria-label={`Detail gaji ${row.name}`} onClick={() => onView(row)}>
                   <Eye size={17} aria-hidden="true" />
@@ -50,7 +57,11 @@ function PayrollTable({ group, grouped, onView }: {
         <tfoot>
           <tr>
             <th scope="row" colSpan={grouped ? 4 : 5}>{grouped ? "Subtotal Departemen" : "Total"}</th>
-            <td>{number(group.total.shifts)}</td><td /><td>{rupiah(group.total.salary)}</td><td />
+            <td className={styles.amount}>{number(group.total.shifts)}</td>
+            {payrollColumns.map(({ key }) => (
+              <td key={key} className={styles.amount}>{key !== "rate" && rupiah(group.total[key])}</td>
+            ))}
+            <td />
           </tr>
         </tfoot>
       </table>
@@ -95,11 +106,21 @@ export function Payroll() {
       const workbook = utils.book_new();
       const sheet = utils.aoa_to_sheet([
         ["Simulasi Penggajian", period.label],
-        ["NIP", "Nama Karyawan", "Unit Kerja", "Departemen", "Jabatan", "Total Shift", "Tarif / Shift", "Total Gaji", "Perlu Koreksi"],
-        ...rows.map((row) => [row.nip, row.name, row.unit, row.department, row.role, row.shifts, row.rate, row.salary, row.corrections]),
-        ["Total", "", "", "", "", total.shifts, "", total.salary, total.corrections],
+        ["NIP", "Nama Karyawan", "Unit Kerja", "Departemen", "Jabatan", "Total Shift",
+          ...payrollColumns.map(({ label }) => label), "Perlu Koreksi"],
+        ...rows.map((row) => [row.nip, row.name, row.unit, row.department, row.role, row.shifts,
+          ...payrollColumns.map(({ key }) => row[key]), row.corrections]),
+        ["Total", "", "", "", "", total.shifts,
+          ...payrollColumns.map(({ key }) => key === "rate" ? null : total[key]), total.corrections],
       ]);
-      sheet["!cols"] = [10, 28, 23, 28, 14, 13, 16, 19, 17].map((wch) => ({ wch }));
+      sheet["!cols"] = [10, 28, 23, 28, 14, 13, ...payrollColumns.map(({ label }) => Math.max(19, label.length + 3)), 17]
+        .map((wch) => ({ wch }));
+      for (let row = 2; row < rows.length + 3; row++) {
+        payrollColumns.forEach((_, index) => {
+          const cell = sheet[utils.encode_cell({ r: row, c: 6 + index })];
+          if (cell) cell.z = '"Rp"#,##0';
+        });
+      }
       utils.book_append_sheet(workbook, sheet, "Penggajian");
       writeFile(workbook, `simulasi-penggajian-${period.id}-2026.xlsx`);
     } catch {
@@ -203,7 +224,7 @@ export function Payroll() {
                   <ChevronRight aria-hidden="true" />
                   <span>{group.name}<small>{group.rows.length} karyawan · {number(group.total.shifts)} shift</small></span>
                 </span>
-                <span>Subtotal Gaji <strong>{rupiah(group.total.salary)}</strong></span>
+                <span>Subtotal Penggajian <strong>{rupiah(group.total.grandTotal)}</strong></span>
               </summary>
               <PayrollTable group={group} grouped onView={viewDetails} />
             </details>
@@ -215,7 +236,7 @@ export function Payroll() {
 
       <footer className={styles.footer}>
         <span className={shared.summaryIcon}><Wallet aria-hidden="true" /></span>
-        <div>Estimasi Total Penggajian<strong>{rupiah(total.salary)}</strong></div>
+        <div>Estimasi Total Penggajian<strong>{rupiah(total.grandTotal)}</strong></div>
         <Link className={shared.primary} href="/payroll-management/proses-penggajian">
           Lanjut Proses Penggajian <ArrowRight size={20} aria-hidden="true" />
         </Link>
@@ -234,10 +255,11 @@ export function Payroll() {
               <p>{selected.department} · {selected.unit}</p>
             </section>
             <dl className={styles.breakdown}>
-              <div><dt>Total Shift</dt><dd>{selected.shifts}</dd></div>
-              <div><dt>Tarif / Shift</dt><dd>{rupiah(selected.rate)}</dd></div>
               <div><dt>Absensi Perlu Koreksi</dt><dd>{selected.corrections}</dd></div>
-              <div><dt>Estimasi Total Gaji</dt><dd>{rupiah(selected.salary)}</dd></div>
+              <div><dt>Total Shift</dt><dd>{selected.shifts}</dd></div>
+              {payrollColumns.map(({ key, label }) => (
+                <div key={key}><dt>{label}</dt><dd>{rupiah(selected[key])}</dd></div>
+              ))}
             </dl>
           </div>
         )}
