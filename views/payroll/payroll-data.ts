@@ -1,58 +1,4 @@
-export const periods = [
-  { id: "all", label: "1 Nov 2026 – 31 Des 2026" },
-  { id: "nov", label: "1 Nov 2026 – 30 Nov 2026" },
-  { id: "dec", label: "1 Des 2026 – 31 Des 2026" },
-] as const;
-
-type Period = (typeof periods)[number]["id"];
-
-const firstNames = [
-  "Arga", "Nadia", "Dimas", "Laras", "Rafi", "Dewi", "Fajar", "Rani", "Bayu", "Siti",
-  "Rizky", "Anisa", "Yoga", "Intan", "Bima", "Citra", "Galih", "Ayu", "Tegar", "Mira",
-];
-const lastNames = [
-  "Prasetya", "Wicaksono", "Pertiwi", "Aditya", "Ramadan",
-  "Wijaya", "Anggraini", "Saputra", "Rahma", "Mahendra",
-];
-
-type Sample = {
-  nip: string;
-  name: string;
-  department: string;
-  unit: string;
-  shifts: number;
-  corrections: number;
-};
-
-const surabaya = "Avelis Surabaya";
-const sidoarjo = "Avelis Sidoarjo";
-const sampleCorrections = [0, 1, 1, 2, 1, 0, 1, 2, 1, 1, 2, 1, 1, 0, 2, 1, 1, 1];
-
-function sampleTeam(department: string, unit: string, first: number, count: number, shifts: number): Sample[] {
-  return Array.from({ length: count }, (_, index) => {
-    const id = first + index;
-    return {
-      nip: String(3000 + id),
-      name: `${firstNames[id % firstNames.length]} ${lastNames[Math.floor(id / firstNames.length)]}`,
-      department,
-      unit,
-      shifts: Math.floor(shifts / count) + Number(index < shifts % count),
-      corrections: sampleCorrections[id % sampleCorrections.length],
-    };
-  });
-}
-
-const samples: Sample[] = [
-  { nip: "2295", name: "Renanda Michael Pasha", department: "Audio Visual (Banquet)", unit: surabaya, shifts: 17, corrections: 0 },
-  { nip: "767", name: "Rochman Heriyanto", department: "Audio Visual (Banquet)", unit: surabaya, shifts: 1, corrections: 0 },
-  { nip: "1239", name: "Wardi", department: "Audio Visual (Banquet)", unit: surabaya, shifts: 1, corrections: 0 },
-  ...sampleTeam("Banquet Service", surabaya, 0, 96, 723),
-  { nip: "2234", name: "Nadia Putri", department: "Culinary (Ex. Lounge)", unit: surabaya, shifts: 19, corrections: 1 },
-  ...sampleTeam("Housekeeping", sidoarjo, 96, 84, 1019),
-];
-
-export const units = [...new Set(samples.map((item) => item.unit))];
-export const departments = [...new Map(samples.map((item) => [item.department, item.unit])).entries()];
+import type { RecapRow } from "../attendance-recap/recap-data";
 
 // Tarif simulasi per shift. Pertahankan pecahan rupiah sampai tiap komponen dihitung.
 const rate = 211_551.84;
@@ -90,14 +36,37 @@ export const payrollColumns = [
   { key: "grandTotal", label: "Grand Total" },
 ] as const;
 
-export function payrollFor(period: Period) {
-  return samples.map((item, index) => {
-    const november = Math.floor((item.shifts + index % 2) / 2);
-    const shifts = period === "all" ? item.shifts : period === "nov" ? november : item.shifts - november;
-    const novemberCorrections = Math.min(november, Math.ceil(item.corrections / 2));
-    const corrections = period === "all" ? item.corrections : period === "nov" ? novemberCorrections : item.corrections - novemberCorrections;
-    return { ...item, shifts, corrections, role: "On Call", ...calculatePayroll(shifts) };
-  }).filter((item) => item.shifts > 0);
+// Count each shift under its effective department, including recap corrections.
+export function payrollFor(rows: RecapRow[]) {
+  return rows.flatMap(({ employee, shifts }) => {
+    const assignments = new Map<string, {
+      department: RecapRow["employee"]["department"];
+      shifts: number;
+      corrections: number;
+    }>();
+    for (const shift of Object.values(shifts)) {
+      const assignment = assignments.get(shift.department.id) ?? {
+        department: shift.department, shifts: 0, corrections: 0,
+      };
+      assignment.shifts++;
+      assignment.corrections += Number(shift.needsCorrection);
+      assignments.set(shift.department.id, assignment);
+    }
+    return [...assignments.values()].map(({ department, shifts, corrections }) => ({
+      id: JSON.stringify([employee.id, department.id]),
+      employeeId: employee.id,
+      nip: employee.nip,
+      name: employee.name,
+      departmentId: department.id,
+      department: department.name,
+      unitId: department.unitId,
+      unit: department.unit,
+      shifts,
+      corrections,
+      role: "On Call",
+      ...calculatePayroll(shifts),
+    }));
+  });
 }
 
 export type PayrollRow = ReturnType<typeof payrollFor>[number];
